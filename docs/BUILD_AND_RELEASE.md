@@ -43,12 +43,12 @@ For a throwaway build, override it without editing anything:
 FW_VERSION=0.3.0-rc1 tools/build-firmware.sh
 ```
 
-Artifacts in `build/` (at `FW_VERSION=0.11.0`):
+Artifacts in `build/` (at `FW_VERSION=0.12.0`):
 
 | File | Purpose |
 |---|---|
-| `ESP32-AppleII-v0.11.0.bin` | **the one to publish** — full image, flash at offset `0x0` |
-| `ESP32-AppleII-v0.11.0-app.bin` | application only, flash at `0x10000` |
+| `ESP32-AppleII-v0.12.0.bin` | **the one to publish** — full image, flash at offset `0x0` |
+| `ESP32-AppleII-v0.12.0-app.bin` | application only, flash at `0x10000` |
 | `bootloader.bin` | bootloader, `0x1000` |
 | `partition-table.bin` | partition table, `0x8000` |
 | `ota_data_initial.bin` | OTA selector, `0xe000` |
@@ -136,7 +136,7 @@ To verify the merged image specifically (what users will actually flash):
 
 ```bash
 esptool --chip esp32 --port /dev/ttyUSB0 --baud 921600 \
-  write-flash 0x0 build/ESP32-AppleII-v0.11.0.bin
+  write-flash 0x0 build/ESP32-AppleII-v0.12.0.bin
 ```
 
 ## 3. Publish to the remote repository
@@ -149,7 +149,7 @@ rewritten. Publish them as GitHub Release assets instead.
 git push origin HEAD
 
 # tag and publish — keep the tag in step with FW_VERSION in the build script
-VERSION=v0.11.0
+VERSION=v0.12.0
 git tag -a "$VERSION" -m "Firmware $VERSION"
 git push origin "$VERSION"
 
@@ -166,7 +166,7 @@ gh release create "$VERSION" \
 To update an existing release's assets instead of making a new one:
 
 ```bash
-gh release upload v0.11.0 build/ESP32-AppleII-v0.11.0.bin --clobber
+gh release upload v0.12.0 build/ESP32-AppleII-v0.12.0.bin --clobber
 ```
 
 ## 4. Flashing instructions for end users
@@ -176,7 +176,7 @@ Worth pasting into the release notes:
 ```bash
 # esptool (pip install esptool)
 esptool.py --chip esp32 --port /dev/ttyUSB0 --baud 921600 \
-  write_flash 0x0 ESP32-AppleII-v0.11.0.bin
+  write_flash 0x0 ESP32-AppleII-v0.12.0.bin
 ```
 
 Or drop the merged `.bin` at offset `0x0` into
