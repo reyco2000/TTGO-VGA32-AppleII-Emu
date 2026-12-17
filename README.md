@@ -1,51 +1,40 @@
-# ESP32-VGA Apple II Emulator
+# TTGO-VGA32 APPLE II+ IIe Emulator
 
-An Apple ][+ and Apple //e (enhanced) emulator that runs entirely on an ESP32 (LilyGO TTGO VGA32-class board), rendering to a VGA monitor via the [FabGL2](https://github.com/fdivitto/FabGL2) library. A PS/2 keyboard provides input, and `.dsk`, `.do`, `.po` and `.nib` floppy disk images, plus `.hdv` / `.2mg` ProDOS hard disks, are loaded from an SD card — no host computer involved.
+**A whole Apple II on a board that fits in your hand.** Plug a VGA monitor and a PS/2 keyboard into a [LilyGO TTGO VGA32](https://lilygo.cc/en-us/products/fabgl-vga32?_pos=1&_sid=4c095f59b&_ss=r), switch it on, and the `]` prompt is waiting for you. No PC, no operating system, no emulator window: just an ESP32 being an Apple ][+ or an Apple //e.
 
-## What's new in 0.11.0
+Fill an SD card with your favourite disks and pick up where you left off in the eighties: boot DOS 3.3, print a banner in *The Print Shop*, dodge barrels in *Donkey Kong*, or write that Applesoft program you never finished.
 
-- **New base: [FabGL2](https://github.com/fdivitto/FabGL2) and ESP-IDF 6.1** replace FabGL 1.x and the Arduino core. Everything works as before, and settings saved by 0.10.0 carry over when only the parts are flashed (see [docs/BUILD_AND_RELEASE.md](docs/BUILD_AND_RELEASE.md#2-flash-locally-to-test-before-publishing)).
-- **Faster at MAX.** The ][+ runs at about 346% of a real Apple II (was 265%) and the //e at about 359% (was 279%). *Karateka* loads in under 15 s instead of 20 s.
-- **Sound at the right pitch.** At 1X the speaker now plays in real Apple II time. Earlier versions played it as fast as the ESP32 emulated it, about 2.6 times too high and broken up by silence 60 times a second. At MAX, and while a disk is loading, sound still runs at emulation speed.
-- **The //e's auxiliary memory is in fast internal RAM**; it used to be in PSRAM.
+**[Download](https://github.com/reyco2000/TTGO-VGA32-AppleII-Emu/releases)** · **[Get started](#build--flash)** · **[Manual](docs/USAGE.md)** · **[Changelog](CHANGELOG.md)** · **[How it works](docs/ARCHITECTURE.md)**
 
-## What's new in 0.10.0
+<p align="center"><img src="pictures/supervisor-tiles-menu.png" width="560" alt="The F1 supervisor menu over the paused Apple screen"></p>
 
-- **Tiled Supervisor menu (F1).** The menu is now a grid of icon tiles over the paused Apple screen: **Disks**, **Setup**, **Reset**, **About** and **Resume**. The arrow keys move the highlight, **Enter** opens a tile, **ESC** goes back one level and **F1** closes the menu from anywhere.
-- **Setup is one list.** **Machine**, **Keyboard**, **Serial card**, **SD capture**, **Speed** and **Debug log** are rows in a single Setup screen, instead of the old row of buttons.
-- **Disks** keeps the **D1**, **D2** and **HD** buttons above the SD card browser, which walks subdirectories. Mounting still never resets the machine.
-- **New blue theme** with the Apple logo stripes, in its own palette.
+## Features
 
-## What's new in 0.9.2
+**Two Apples in one**
+- **Apple ][+**: 6502, 48K plus a 16K Language Card. Its ROMs are built in, so it boots straight out of the box.
+- **Apple //e (enhanced)**: 65C02, 128K, 80-column text, lowercase and MouseText. [Bring your own ROMs](#rom-files).
+- Both CPU cores pass Klaus Dormann's functional test suites.
 
-- **Drive picker popup.** Selecting a floppy image in the F1 menu opens a window with **DRIVE 1** and **DRIVE 2** buttons, each showing the disk it holds. If the chosen drive already has a disk, a second window asks before replacing it (**CANCEL** is the default). A hard disk image asks the same when another one is mounted in slot 7.
-- **Drive buttons show the disk.** The two drive buttons now read `D1:NAME` with an eject mark, and pressing one ejects that disk. The separate disk line and the directory path line are gone, so the file list shows 14 rows instead of 12, and the title names the machine, e.g. `APPLE ][+ SUPERVISOR`.
-- **New ABOUT screen** with the CoCo Byte Club logo and centred credits.
+**It feels like the real thing**
+- A real Apple II's 60 frames a second, every frame drawn, with the speaker at its true pitch.
+- In a hurry? **F4** switches to MAX, about 3.5 times real speed. Disks always load flat out.
+- Text, lores and hires in 16 colours on a plain VGA monitor.
 
-## What's new in 0.9.1
+**Disks, the way you remember them**
+- Two Disk II drives for `.dsk`, `.do`, `.po` and `.nib` images, plus a ProDOS hard disk up to 32 MB (`.hdv`, `.2mg`, `.po`).
+- What you save is written back to the SD card, so keep copies of images you care about.
+- Swap disks in the middle of a game: mounting never resets the machine.
 
-- **F2 counter readable on the //e.** On the //e the counter's letters showed up as MouseText symbols and solid blocks; it now reads `60FPS 1X` as on the ][+.
+**Everything one key away**
+- **F1** pauses the Apple and opens a tiled menu for disks, setup and reset, with an SD card browser that walks your folders.
+- US, Latin American and Brazilian ABNT2 keyboard layouts.
 
-## What's new in 0.9.0
+**Plug things in**
+- **Joystick**: use a PS/2 mouse, or just the arrow keys.
+- **Super Serial Card**: talk to a terminal over the USB cable, or "print" listings to a file on the SD card.
+- **[ESP32_Bootloader](https://github.com/ESP-WORKS/ESP32_Bootloader)**: keep it on one SD card next to your other emulators.
 
-- **Real Apple II speed.** The machine now runs at a real Apple II's 60.05 frames a second, and every frame is drawn (it used to run about 2.3× too fast and draw one frame in four). **F4** switches to **MAX**, as fast as the ESP32 can go, and back; the choice is kept across power cycles. Disk loads run flat out at either speed. The **F2** counter shows frames drawn and the speed, e.g. `60FPS 1X`.
-- **Faster everywhere.** At MAX the CPU is about 18% faster (a 32-bit cycle counter instead of 64-bit) and *Karateka* loads in about 19 s instead of 22.6 s. Hires screens draw through a lookup table, about twice as fast, and the old full-screen repaint every half second is gone.
-- **Disks keep what you save.** What programs write to a `.dsk`, `.do`, `.po` or `.nib` is now written back to the image on the SD card when the drive stops or the disk is ejected — keep copies of images you care about. If the card refuses the write, the drive turns write-protected so DOS says so.
-- **ProDOS hard disks.** `.hdv`, ProDOS-order `.2mg` and `.po` images bigger than 140K (up to 32 MB) mount in slot 7 from the F1 menu — pick the image and it mounts straight away; pick it again to eject it. A mounted hard disk boots before the floppies; a blank one (not yet formatted) lets the floppy boot instead, so you can format it from a ProDOS disk.
-- **The drive motor behaves like the real card:** Ctrl-Reset stops it, and `$CFFF` no longer does (it now only releases the expansion ROMs, which the Super Serial Card relies on).
-- **Measuring speed:** `tools/build-dev.sh`, `tools/flash-parts.sh` and `tools/capture-log.py` build, flash (keeping settings) and time the emulator — see [docs/BUILD_AND_RELEASE.md](docs/BUILD_AND_RELEASE.md#measuring-speed).
-
-## What's new in 0.8.0
-
-- **Super Serial Card.** A 6551-based SSC can be put in slot 1 or slot 2 from the F1 menu's new **SERIAL** button. Its serial line is the board's USB port, so `PR#2` / `IN#2` talk to a terminal on the computer at the other end of the programming cable, and `PR#1` prints a listing to it. With **ALSO CAPTURE TO SD CARD** on, everything the Apple prints is written to `/printer/print-NNN.txt` as well. The card needs its firmware ROM on the SD card — see [Super Serial Card](#super-serial-card).
-- While the card is installed the firmware's own serial log stops, so nothing of ours lands in the middle of the Apple's output.
-
-## What's new in 0.7.0
-
-- **Redesigned F1 supervisor menu.** The actions are now real buttons above the SD card browser: **RESET**, **MACHINE**, **KEYBOARD** and **ABOUT** on one row, **UNMOUNT D1** and **UNMOUNT D2** below them. They're drawn as raised buttons, and the focused one turns cyan. An unmount button for an empty drive is dimmed.
-- **Arrow keys move in all four directions.** LEFT/RIGHT move along a row of buttons, and UP/DOWN move between the button rows and the file list. The status line shows what the focused button does, including the machine and keyboard layout in use.
-- **Both drives share one line** at the top of the menu (`D1: ...  D2: ...`). Only the file name is shown, and a name too long for its half ends in `~`.
-- The file list shows 12 entries at a time, up from 10, now that the actions are no longer rows in it.
+Not there yet: double hi-res is written but not verified on screen, and `.woz` images are not supported.
 
 ## Screenshots
 
@@ -53,50 +42,33 @@ Pixel-exact captures, read back from the ESP32's framebuffer.
 
 <table>
 <tr>
-<td width="50%"><img src="pictures/prodos33.png" width="400" alt="Apple II prodos boot screen"><br><sub>Apple II, Prodos 3.3 disk mounted.</sub></td>
+<td width="50%"><img src="pictures/prodos33.png" width="400" alt="Apple II ProDOS boot screen"><br><sub>Apple II with a ProDOS disk mounted.</sub></td>
 <td width="50%"><img src="pictures/v030-iie-80col.png" width="400" alt="Apple //e 80-column text"><br><sub>//e after <code>PR#3</code>: 80 columns, upper and lower case, and a line of MouseText.</sub></td>
 </tr>
 <tr>
 <td width="50%"><img src="pictures/supervisor-tiles-menu.png" width="400" alt="Supervisor tiled menu"><br><sub><b>F1</b> supervisor: Disks, Setup, Reset, About and Resume tiles, over the paused Apple screen.</sub></td>
-<td width="50%"><img src="pictures/Setup.png" width="400" alt="Setup Menu"><br><sub><b>SETUP</b>: switch between the Apple ][+ and the Apple //e.(machine), Change Keyboard languaje, Enable Disable serial card, Capture printer, Change emulator speed, Toggle Debug on esp serial port</sub></td>
+<td width="50%"><img src="pictures/Setup.png" width="400" alt="Setup Menu"><br><sub><b>SETUP</b>: machine, keyboard layout, serial card, printer capture, speed and debug log.</sub></td>
 </tr>
 <tr>
 <td width="50%"><img src="pictures/About.png" width="400" alt="About page"><br><sub><b>ABOUT</b>: machine, CPU, firmware version and credits.</sub></td>
 <td width="50%"><img src="pictures/DKK.png" width="400" alt="DONKEY KONG"><br><sub>Donkey Kong.</sub></td>
 </tr>
 <tr>
-<td width="50%"><img src="pictures/DKK!.png" width="400" alt="DKK GAME"><br><sub>Donkey Kong Game.</sub></td>
-<td width="50%"><img src="pictures/tps1.png" width="400" alt="The print Shop title screen"><br><sub><i>The Print Shop</i> title screen.</sub></td>
+<td width="50%"><img src="pictures/DKK!.png" width="400" alt="DKK GAME"><br><sub>Donkey Kong, in play.</sub></td>
+<td width="50%"><img src="pictures/tps1.png" width="400" alt="The Print Shop title screen"><br><sub><i>The Print Shop</i> title screen.</sub></td>
 </tr>
 <tr>
-<td width="50%"><img src="pictures/tps2.png" width="400" alt="The print Shop"><br><sub><i>The Print Shop</i> main menu.</sub></td>
+<td width="50%"><img src="pictures/tps2.png" width="400" alt="The Print Shop"><br><sub><i>The Print Shop</i> main menu.</sub></td>
 <td width="50%"><img src="pictures/Machinetype.png" width="400" alt="Supervisor Setup Submenu"><br><sub><i>Choose Machine Type</i> Apple II or IIe.</sub></td>
 </tr>
 </table>
-
-## Features
-
-- **Two machines**, switched from the F1 menu:
-  - **Apple ][+** — NMOS 6502, 48K plus a 16K Language Card. Its ROMs are built into the firmware.
-  - **Apple //e (enhanced)** — 65C02, 128K with the auxiliary 64K, 80-column text, lowercase and MouseText. Needs its ROM files on the SD card (see [ROM files](#rom-files)).
-- 6502 and 65C02 CPU cores checked against Klaus Dormann's functional test suites, run on the build machine (`tests/host/run-cpu-tests.sh`)
-- Text (40 and 80 columns), lores and hires, drawn on a 640×200 16-colour VGA picture using standard 640×480 @ 60 Hz timing (double hi-res is written but not yet verified — see TODO)
-- **Two emulated Disk II drives** that take 140K sector images (`.dsk` / `.do` in DOS 3.3 order, `.po` in ProDOS order) and nibblized `.nib` images. What programs write to a disk is saved back to its image on the SD card when the drive stops or the disk is ejected — keep copies of images you care about
-- **ProDOS hard disks** (`.hdv`, ProDOS-order `.2mg`, and `.po` images bigger than 140K, up to 32 MB) in slot 7, read and written a block at a time straight from the SD card. A mounted hard disk boots before the floppies
-- **Supervisor menu (F1)**: pauses emulation and opens a menu of icon tiles over the Apple's picture. **Disks** is the drive manager: buttons for drive 1, drive 2 and the hard disk above an SD card browser that walks subdirectories. **Setup** switches between the ][+ and the //e, picks the keyboard layout, puts a Super Serial Card in a slot, and sets the speed. **Reset**, **About** (firmware version and credits) and **Resume** complete the grid. Mounting never resets, so mid-game disk swaps work (multi-disk games like Ultima).
-- **Joystick from a PS/2 mouse**: a mouse in the board's second PS/2 jack is the Apple II joystick — the two paddles (`PDL(0)`/`PDL(1)`) follow the mouse, and its left and right buttons are pushbuttons 0 and 1. With no mouse, the arrow keys can be the stick (see [Joystick](#joystick))
-- **Runs standalone or under [ESP32_Bootloader](https://github.com/ESP-WORKS/ESP32_Bootloader)**: flash it on its own over USB, or put it on the SD card as one entry in the bootloader's multi-emulator menu. Every release ships both builds (see [ESP32_Bootloader](#esp32_bootloader-sd-card-menu))
-- **Super Serial Card** in slot 1 or 2, wired to the board's USB serial port: a terminal, a printer, or both at once with a capture file on the SD card (see [Super Serial Card](#super-serial-card))
-- **FPS overlay (F2)**: toggles a counter in the top right corner of the screen showing the frames drawn per second and the current speed (`60FPS 1X`)
-- **Real Apple II speed**: the machine runs at a real Apple II's 60.05 frames a second, every frame drawn; **F4** switches to MAX (as fast as the ESP32 can go) and back. Disk loads run flat out either way. The choice is kept across power cycles
-- Boots to BASIC with no disk mounted; the Disk II boot PROM is only visible to the machine while a disk is mounted, so `PR#6` and the boot-time slot scan always behave
 
 ## Hardware Requirements
 
 - **[LilyGo TTGO VGA32 v1.4](https://lilygo.cc/en-us/products/fabgl-vga32?_pos=1&_sid=4c095f59b&_ss=r)** (ESP32-WROVER-E, 4 MB PSRAM, 4 MB flash)
 - **VGA monitor** capable of 640×480 @ 60 Hz (most VGA CRTs and adapters; some modern LCDs accept this mode, others won't sync)
 - **PS/2 keyboard** plugged into the board's mini-DIN PS/2 jack
-- **PS/2 mouse** (optional) in the second PS/2 jack — it is the Apple II joystick
+- **PS/2 mouse** (optional) in the second PS/2 jack — it becomes the Apple II joystick
 - **MicroSD card** (FAT32 formatted) inserted in the on-board socket
 - **3.5 mm audio output** (mono) on the board's jack
 - **5 V USB-C** for power and serial programming
@@ -107,7 +79,7 @@ Pixel-exact captures, read back from the ESP32's framebuffer.
 
 If you just want to run the emulator without building from source, grab the pre-built firmware and use the browser-based flasher — no toolchain, no drivers to install beyond your board's USB-serial driver.
 
-1. Download `ESP32-AppleII-v0.11.0.bin` from the [Releases](https://github.com/reyco2000/ESP32-TTGO-VGA_AppleII_Emulator/releases) page
+1. Download `ESP32-AppleII-v0.11.0.bin` from the [Releases](https://github.com/reyco2000/TTGO-VGA32-AppleII-Emu/releases) page
 2. Connect your TTGO VGA32 board via USB
 3. Open [ESP Web Tool](https://espressif.github.io/esptool-js/) in a Chrome or Edge browser
 4. Click **Connect** and select the board's serial port
@@ -147,7 +119,7 @@ The two are not interchangeable: `firmware.bin` is built to hand the board back 
 
 **1. Install the bootloader (once).** Flash ESP32_Bootloader following [its own instructions](https://github.com/ESP-WORKS/ESP32_Bootloader). It replaces whatever was on the board, this emulator included.
 
-**2. Put the emulator on the card.** Download `firmware.bin` and `version.txt` from the [release](https://github.com/reyco2000/ESP32-TTGO-VGA_AppleII_Emulator/releases), and put both in a folder named `AppleII` at the root of the card. Keep `/roms` and your disk images where they always are; the bootloader and the emulator share the card.
+**2. Put the emulator on the card.** Download `firmware.bin` and `version.txt` from the [release](https://github.com/reyco2000/TTGO-VGA32-AppleII-Emu/releases), and put both in a folder named `AppleII` at the root of the card. Keep `/roms` and your disk images where they always are; the bootloader and the emulator share the card.
 
 ```
 SD card root
@@ -212,13 +184,18 @@ tests/host/run-hires-tests.sh    # hires lookup table against the old per-dot re
 ## SD Card Setup
 
 1. Format the card as FAT32
-2. Copy `.dsk`, `.do`, `.po` or `.nib` disk images onto it — either in the root or in subdirectories, the F1 browser walks both. Sample images are in [`data/`](data/)
+2. Copy `.dsk`, `.do`, `.po` or `.nib` disk images onto it — either in the root or in subdirectories, the F1 browser walks both
 3. For the Apple //e, create a `roms` folder and copy its ROM files into it (below)
 4. Insert the card before powering on
 
 The card is driven over SPI on the VGA32's on-board socket — SCK 14, MISO 2, MOSI 12, CS 13 — which matters only if you are adapting the firmware to a different board.
 
-Supported formats are 140K 5.25" images: `.dsk` and `.do` (DOS 3.3 sector order), `.po` (ProDOS sector order) and `.nib` (nibblized). Sector images are converted to nibbles in memory when mounted, so they need no conversion beforehand; copy-protected software generally needs a `.nib`. 800K `.po`, `.2mg` and `.woz` images are not supported. Writes to a mounted disk last until it is unmounted or the board powers off — nothing is saved back to the card, whatever the format. With no card or no disk mounted the machine still boots straight to BASIC.
+| Images | Mount in |
+|---|---|
+| 140K 5.25" floppies: `.dsk`, `.do` (DOS 3.3 order), `.po` (ProDOS order), `.nib` | drive 1 or 2 |
+| ProDOS hard disks up to 32 MB: `.hdv`, ProDOS-order `.2mg`, `.po` bigger than 140K | hard disk, slot 7 |
+
+Copy-protected software generally needs a `.nib`. What programs write is saved back to the image on the card, a floppy's when its drive stops or the disk is ejected. With no card or no disk mounted the machine still boots straight to BASIC.
 
 ### ROM files
 
@@ -242,95 +219,18 @@ Each file must be exactly the size shown. The serial log prints the CRC32 of eve
 
 ## Usage
 
-- The machine powers on into BASIC with no disk, as whichever model was chosen last (the ][+ the first time).
-- Press **F1** to open the supervisor menu. The arrow keys move through the tiles and **Enter** opens one; **ESC** goes back one level and **F1** closes the menu from anywhere. In **Disks**, **Tab** (or Up from the first file) moves between the drive buttons **D1**, **D2**, **HD** and the file list. **Enter** on a disk image asks which drive takes it, and asks again before replacing a disk or mounting the same image twice; a hard disk image goes to **HD** (slot 7). **Enter** on a drive button that holds a disk asks to unmount it. Every confirmation starts on **No**.
-- **Setup** holds the machine and emulator settings, one row each:
-  - **Machine** switches between the Apple ][+ and the Apple //e. The choice is saved and the emulator restarts into it, remounting the disks that were in the drives.
-  - **Keyboard** picks the PS/2 keyboard layout: US, Latin American, or Brazilian ABNT2. It takes effect as soon as you choose it, with no restart, and is remembered for the next boot.
-  - **Joystick keys** turns the keyboard joystick on and off (see [Joystick](#joystick)).
-  - **Serial card** installs or removes the Super Serial Card, and **SD capture** turns the SD card capture file on and off (see [Super Serial Card](#super-serial-card)).
-  - **Speed** and **Debug log** set the emulator speed and the serial debug output.
-- **Reset** (or `PR#6` from BASIC) boots a mounted disk. The **D1** and **D2** buttons in **Disks** show the mounted disks; pressing one ejects it.
-- On the //e, `PR#3` turns on 80-column text; **Esc** then **4** or **8** switches between 40 and 80 columns, and **Esc** then **Ctrl+Q** turns the 80-column firmware off.
+The machine powers on into BASIC. Press **F1**, open **Disks**, pick an image, then choose **Reset** (or type `PR#6`) to boot it.
 
 | Keys | Action |
 |---|---|
-| **F1** | supervisor menu |
-| **F2** | FPS counter on / off |
+| **F1** | menu: disks, setup, reset |
+| **F2** | FPS counter |
 | **F3** | centre the joystick |
-| **F4** | emulation speed: 1X (real Apple II) or MAX |
-| **Ctrl+F12** | Ctrl-Reset: a warm reset, memory kept |
-| **Ctrl+Left Alt+F12** | //e: Open-Apple-Ctrl-Reset, a cold boot |
-| **Ctrl+Left Alt+Right Alt+F12** | //e: the built-in self-test, which ends with "System OK" |
-| **Left Alt / Right Alt** | Open Apple / Solid Apple (pushbuttons 0 and 1) |
+| **F4** | speed: 1X or MAX |
+| **Ctrl+F12** | Ctrl-Reset |
+| **Left Alt / Right Alt** | Open Apple / Solid Apple |
 
-### Super Serial Card
-
-**Setup > Serial card** in the F1 menu puts a Super Serial Card in **slot 1** or **slot 2**, or takes it out again; **Setup > SD capture** turns the capture file on and off. The choice is saved and comes back at the next boot; installing or removing the card takes effect at once, without a restart, and the Apple sees it at its next `PR#` or `IN#`.
-
-The card is Apple's, and so is its firmware: put a 2,048-byte dump of the 341-0065 ROM in `/roms/ssc.rom`. Without it the menu says which file to copy instead of installing the card.
-
-Its serial line is the ESP32's USB port — the same cable the board is flashed and logged over, since every other pin on the TTGO VGA32 is taken by VGA, SD, PS/2 and audio. So **while the card is installed, the firmware's log goes quiet**: otherwise `Heap : ...` would appear in the middle of a listing. Take the card out to get the log back.
-
-On the computer at the other end, open the port at **115200 baud, 8N1, no flow control**, and keep DTR and RTS low — the board's USB-serial chip resets the ESP32 when a terminal raises them:
-
-```bash
-picocom -b 115200 --lower-dtr --lower-rts /dev/ttyACM0
-# or:  minicom -D /dev/ttyACM0 -b 115200   (turn hardware flow control off)
-```
-
-Then, from Applesoft with the card in slot 2:
-
-```
-PR#2          : send what the Apple prints to the terminal
-IN#2          : take what is typed in the terminal as keyboard input
-PR#0 : IN#0   : back to the screen and the PS/2 keyboard
-```
-
-With the card in slot 1 it behaves as the printer it was usually wired to: `PR#1`, `LIST`, `PR#0` sends a listing out, and a carriage return also feeds a line.
-
-**ALSO CAPTURE TO SD CARD** in the picker additionally writes everything the Apple sends to `/printer/print-NNN.txt`, a new file each time the board powers up. The text is buffered and written out when a second passes with nothing more printed, so give it a moment before pulling the card out of the board.
-
-What the emulated card gives the firmware is a 6551 that is always ready to send, has DCD and DSR asserted, and never raises an interrupt. That is enough for `PR#`/`IN#` and for printing; software that drives the 6551's interrupts itself will not work, because the CPU core has no IRQ line yet. The baud rate the Apple programs is remembered and read back but changes nothing: the USB port stays at 115200.
-
-### Joystick
-
-A PS/2 mouse in the board's second PS/2 jack stands in for the Apple II joystick. Plug it in before powering up: PS/2 devices are only detected at boot.
-
-| Mouse | Apple II |
-|---|---|
-| move left / right | paddle 0, `PDL(0)` 0–255 |
-| move up / down | paddle 1, `PDL(1)` 0 (top) – 255 (bottom) |
-| left / right button | pushbuttons 0 and 1, same as Left / Right Alt |
-| middle button (or **F3**) | centre the stick |
-
-A mouse does not spring back to the middle like a joystick, so the stick stays where you leave it until you centre it.
-
-**Without a mouse**, turn on **Setup > Joystick keys** in the F1 menu and the keyboard is the joystick:
-
-| Key | Apple II |
-|---|---|
-| arrow keys | push the stick all the way; it springs back to the centre on release |
-| **Right Ctrl** | pushbutton 0 (Left Alt works too) |
-| **Right Alt** | pushbutton 1 |
-
-While it is on, those keys move the stick and type nothing, so turn it off for programs that read the arrow keys. The setting is kept across power cycles. A mouse keeps working next to it. Holding Right Ctrl still counts as Ctrl for other keys you press, and on the non-US layouts Right Alt is still AltGr.
-
-A short Applesoft program to check everything works is in [docs/JOYSTICK_TEST.md](docs/JOYSTICK_TEST.md).
-
-### Keyboard layouts
-
-The keyboard starts on the US layout and can be switched in the F1 menu under **Setup > Keyboard**:
-
-| Layout | Keyboard |
-|---|---|
-| `US` | the FabGL default |
-| `LATIN AMERICAN` | Spanish (Latin American), the ISO keyboard sold across Latin America |
-| `BRAZILIAN ABNT2` | Portuguese (Brazil), with the Ç key and the extra key beside the right Shift |
-
-Picking the layout that matches your keyboard puts the punctuation Apple software needs — `/ ? ; : ' " ( ) [ ] { } @ \ | # &` and the rest — on the keys that are printed with it.
-
-The Apple II character set has no accented letters, so a layout cannot make them print: **Ñ, Ç and the accented vowels type nothing at all**, and the acute and diaeresis keys stay dead keys. Where an accent key also carries a character the Apple does have — the tilde, the caret, the backtick — that character is typed outright rather than waiting for a vowel, since the Apple cannot compose accents anyway. The ][+ sends capitals only, as the real machine did.
+**The full manual is in [docs/USAGE.md](docs/USAGE.md)**: every menu and key, the [Super Serial Card](docs/USAGE.md#super-serial-card), the [joystick](docs/USAGE.md#joystick) and the [keyboard layouts](docs/USAGE.md#keyboard-layouts).
 
 ## License
 
@@ -359,16 +259,14 @@ If you're planning to dig in, start with [docs/ARCHITECTURE.md](docs/ARCHITECTUR
 - [FabGL2](https://github.com/fdivitto/FabGL2) by Fabrizio Di Vittorio — VGA signal generation and PS/2 keyboard support.
 - [6502/65C02 functional tests](https://github.com/Klaus2m5/6502_65C02_functional_tests) by Klaus Dormann — used to check the CPU cores (downloaded at test time, not included).
 
-## TODO
+## What's new
 
-- [x] Improve FPS
-- [ ] Test keyboard bouncing — check the PS/2 input path for repeated or dropped keystrokes and debounce if needed
-- [x] CPU speed control — F4 switches 1X / MAX, saved across power cycles
-- [x] 80 column support
-- [x] Apple IIe support — IIe ROM, auxiliary memory bank, and the extra soft switches
-- [ ] Double hi-res — the renderer is written but not yet verified on screen
-- [x] Keyboard layouts other than US, selectable from the F1 menu — Latin American and Brazilian ABNT2
-- [x] ProDOS hard disk images (`.hdv`, `.2mg`) in slot 7
-- [x] Save disk writes back to the SD card
-- [ ] WOZ disk images — bit-level disk emulation for copy-protected originals
-- [ ] Apple IIc and IIc Plus — the machine-profile and slot-card structure is meant to take them as new profiles
+**Coming in the next release**
+- **Keyboard joystick**: play with the arrow keys when there is no mouse.
+- **About** shows free internal RAM as well as PSRAM.
+
+**In 0.11.0**
+- New base: [FabGL2](https://github.com/fdivitto/FabGL2) and [ESP-IDF](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/) 6.1.
+- Faster at MAX, and sound at the right pitch.
+
+Every version back to the first is in the **[changelog](CHANGELOG.md)**.

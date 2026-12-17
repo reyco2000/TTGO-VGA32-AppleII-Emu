@@ -10,7 +10,8 @@
 #  Module : Builds the host-side sector image test
 #           (tests/host/dsk_test.cpp plus the real
 #           src/AppleII/DskImage.cpp) and runs it against the
-#           sample .nib images in data/.
+#           .nib images in data/, if you have any there (the
+#           folder is not in the repository).
 # ============================================================
 #
 # Usage:  tests/host/run-dsk-tests.sh
