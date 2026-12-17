@@ -1,3 +1,4 @@
+# ESP-IDF 6.1 configuration for the TTGO VGA32 v1.4
 CONFIG_IDF_TARGET="esp32"
 
 CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
@@ -10,15 +11,28 @@ CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
 CONFIG_COMPILER_OPTIMIZATION_PERF=y
 CONFIG_FREERTOS_HZ=1000
 
-# PSRAM. The cache workaround is required below chip revision 3 (our PICO-D4 is 1.1)
+# The serial port may belong to the Super Serial Card: errors only
+CONFIG_LOG_DEFAULT_LEVEL_ERROR=y
+CONFIG_LOG_MAXIMUM_LEVEL_INFO=y
+
+# PSRAM. malloc() above 4096 bytes goes there, the rule the Arduino core has:
+# floppy images and render caches rely on it, internal RAM is for the Apple's
+# memory. The cache workaround is required below chip revision 3 (the board's
+# PICO-D4 is 1.1).
 CONFIG_SPIRAM=y
-CONFIG_SPIRAM_USE_CAPS_ALLOC=y
+CONFIG_SPIRAM_USE_MALLOC=y
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=4096
+CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL=0
 CONFIG_SPIRAM_SPEED_80M=y
 CONFIG_SPIRAM_IGNORE_NOTFOUND=y
 CONFIG_SPIRAM_CACHE_WORKAROUND=y
 
+# long file names, as the Arduino core had them
 CONFIG_FATFS_LFN_HEAP=y
 CONFIG_FATFS_MAX_LFN=255
+CONFIG_FATFS_CODEPAGE_850=y
+CONFIG_FATFS_API_ENCODING_UTF_8=y
+CONFIG_FATFS_ALLOC_PREFER_EXTRAM=y
 
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
 CONFIG_ESP_MAIN_TASK_AFFINITY_CPU1=y

@@ -38,7 +38,7 @@ using namespace fabgl;
 //    AE04  4 $ ~       AE11  ' ? \      AB09  . :
 //    AE06  6 & ~(not)  AE12  inverted ? !   AB10  - _
 //    AD11  dead acute / diaeresis        AD12  + * ~
-//    LSGT (right of left Shift)  < > \
+//    LSGT (right of left Shift)  < > \ (backslash)
 //
 const KeyboardLayout LatinAmericanLayout {
 	// name

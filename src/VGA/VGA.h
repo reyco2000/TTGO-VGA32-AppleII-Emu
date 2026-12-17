@@ -21,23 +21,11 @@
 #include "fabgl.h"
 #include <esp_heap_caps.h>
 
-// VGA16Controller with its framebuffer pinned to internal RAM. Stock FabGL
-// already puts it there, but installs patched to use PSRAM exist (this
-// project's build machine has one). For the emulator PSRAM is the wrong
-// place: the ISR streams the framebuffer over the same bus the flash-resident
-// interpreter uses, and that cost ~20% of emulation speed. Overriding the
-// allocation makes the firmware behave the same on either library.
+// VGA16Controller, whose framebuffer stays at the library's default, internal
+// RAM. Never move it to PSRAM: the ISR would stream it over the same bus the
+// flash-resident interpreter uses, which cost ~20% of emulation speed.
 class AppleVGAController : public fabgl::VGA16Controller
 {
-protected:
-	void allocateViewPort() override
-	{
-		// 4 bits per pixel: a row is half the width in bytes
-		VGABaseController::allocateViewPort(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL, getViewPortWidth() / 2);
-		for (int i = 0; i < VGA16_LinesCount; ++i)
-			m_lines[i] = (uint8_t*) heap_caps_malloc(getViewPortWidth(), MALLOC_CAP_DMA);
-	}
-
 public:
 	// FabGL resolves the colours drawn through fabgl::Canvas to palette
 	// indices with a table it builds once, from its own default palette;

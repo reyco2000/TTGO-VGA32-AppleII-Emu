@@ -25,6 +25,9 @@
 namespace plat
 {
 
+// Once, before anything else here: serial port, speaker pin, settings store.
+void begin();
+
 uint32_t millis();
 uint32_t micros();
 void delayMs(uint32_t ms);
@@ -95,6 +98,8 @@ private:
 // Paths start at the root of the card: "/roms/ssc.rom".
 namespace storage
 {
+// Once, before any of the others. False when there is no usable card.
+bool mount();
 // mode: "r", "r+" (update in place, the file must exist) or "a". A folder
 // does not open as a file.
 File open(const char* path, const char* mode = "r");
