@@ -352,6 +352,12 @@ void DrawSmallIcon(fabgl::Canvas& cv, int icon, int x, int y,
 					IBox(cv, T_TEXT, x, y, 2 + k * 3 - r, 3 + r * 2, 3 + k * 3 - r, 3 + r * 2);
 			IBox(cv, T_TEXT, x, y, 4, 8, 11, 8);
 			break;
+		case ICON_JOYSTICK:     // joystick: ball, shaft, base with a fire button
+			IBox(cv, T_YELLOW, x, y, 6, 0, 9, 2);
+			IBox(cv, T_GREY, x, y, 7, 3, 8, 7);
+			IBox(cv, T_DIM, x, y, 2, 8, 13, 11);
+			IBox(cv, T_YELLOW, x, y, 3, 9, 4, 9);
+			break;
 		case ICON_SERIAL:       // serial plug: shell, pins, cable
 			IBox(cv, T_DIM, x, y, 2, 2, 13, 8);
 			for (int p = 0; p < 4; p++)

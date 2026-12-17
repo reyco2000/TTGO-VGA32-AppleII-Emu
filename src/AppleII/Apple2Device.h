@@ -53,7 +53,8 @@ public:
 	SuperSerialCard ssc;
 	HardDiskCard hdd7;               // slot 7, shows up once an image is mounted
 
-	// Paddles 0/1 and pushbuttons 0/1, moved by the PS/2 mouse. Not in
+	// Paddles 0/1 and pushbuttons 0/1, moved by the PS/2 mouse and, when
+	// Setup > Joystick keys is on, by the arrow keys. Not in
 	// Reset(): an emulated reset leaves the stick where it is.
 	Joystick joystick;
 

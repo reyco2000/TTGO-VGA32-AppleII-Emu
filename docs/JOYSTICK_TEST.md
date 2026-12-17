@@ -14,6 +14,10 @@ second PS/2 jack (the mouse port, GPIO 26/27 on the TTGO VGA32 v1.4).
 A mouse does not spring back to the middle the way a joystick does: the stick
 stays where you left it until you centre it.
 
+Without a mouse, turn on **Setup > Joystick keys** in the F1 menu: the arrow keys
+push the stick to its ends (0 or 255) and it springs back to 127 on release,
+**Right Ctrl** is pushbutton 0 and **Right Alt** pushbutton 1.
+
 ## The program
 
 Type it in at the Applesoft `]` prompt on the ][+ or the //e, then `RUN`.

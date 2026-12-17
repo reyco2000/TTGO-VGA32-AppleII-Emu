@@ -52,7 +52,7 @@ Supervisor::Supervisor(Apple2Machine* m)
 	diskBtn = diskSel = diskTop = 0;
 	diskInDrives = false;
 	keyboard0 = speed0 = 0;
-	debug0 = false;
+	debug0 = keyStick0 = false;
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -151,6 +151,9 @@ void Supervisor::Run()
 	keyboard0 = CurrentKeyboardLayoutId();
 	speed0 = machine->device.speedMode;
 	debug0 = debugOn;
+	// the menu reads the keyboard from here: key releases will not get there
+	machine->device.joystick.ReleaseKeys();
+	keyStick0 = machine->device.joystick.KeyStick();
 	bool reset = false;
 
 	// why the saved model could not boot, if it could not: said once
@@ -195,7 +198,7 @@ void Supervisor::Run()
 	machine->device.InvalidateRenderCache();
 }
 
-// Keyboard layout, speed and the debug setting take effect as they are
+// Keyboard layout, joystick keys, speed and the debug setting take effect as they are
 // changed; NVS only has to remember them, and only when they moved.
 void Supervisor::SaveSettings()
 {
@@ -211,6 +214,14 @@ void Supervisor::SaveSettings()
 	{
 		if (Settings::SaveSpeed(machine->device.speedMode))
 			speed0 = machine->device.speedMode;
+		else
+			ok = false;
+	}
+	bool keyStick = machine->device.joystick.KeyStick();
+	if (keyStick != keyStick0)
+	{
+		if (Settings::SaveKeyStick(keyStick))
+			keyStick0 = keyStick;
 		else
 			ok = false;
 	}
@@ -234,6 +245,8 @@ void Supervisor::SaveSettings()
 #define LOGO_W         91
 #define LOGO_H         12
 #define LOGO_ROW_BYTES 12
+#define LOGO_SCALE_X   4
+#define LOGO_DRAWN_H   20
 static const unsigned char logoCocoByte[LOGO_H * LOGO_ROW_BYTES] =
 {
 	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
@@ -250,13 +263,16 @@ static const unsigned char logoCocoByte[LOGO_H * LOGO_ROW_BYTES] =
 	0xf0, 0x01, 0x1b, 0xf0, 0x01, 0x1b, 0xfe, 0xc1, 0x0f, 0x7c, 0xfc, 0x07
 };
 
-// The logo at four screen pixels a dot, each run of set dots as one box.
+// The logo at four screen pixels a dot, each run of set dots as one box. A
+// pixel is 2.4 times taller than wide, so 20 lines (12 * 4 / 2.4) keep the
+// logo's proportions: some of its rows are drawn twice.
 static void DrawLogo(fabgl::Canvas& cv, int y)
 {
-	const int sx = 4;
+	const int sx = LOGO_SCALE_X;
 	int x0 = BOX_X + (BOX_W - LOGO_W * sx) / 2;
-	for (int row = 0; row < LOGO_H; row++)
+	for (int line = 0; line < LOGO_DRAWN_H; line++)
 	{
+		int row = line * LOGO_H / LOGO_DRAWN_H;
 		int start = -1;
 		for (int col = 0; col <= LOGO_W; col++)
 		{
@@ -265,34 +281,40 @@ static void DrawLogo(fabgl::Canvas& cv, int y)
 				start = col;
 			else if (!on && start >= 0)
 			{
-				FillBox(cv, T_GREEN, x0 + start * sx, y + row, x0 + col * sx - 1, y + row);
+				FillBox(cv, T_GREEN, x0 + start * sx, y + line, x0 + col * sx - 1, y + line);
 				start = -1;
 			}
 		}
 	}
 }
 
+// Free and total size of one kind of memory
+static void MemoryValue(Row& row, uint32_t caps)
+{
+	snprintf(row.value, sizeof(row.value), "%u of %u KB",
+	         (unsigned)(heap_caps_get_free_size(caps) / 1024),
+	         (unsigned)(heap_caps_get_total_size(caps) / 1024));
+}
+
 void Supervisor::AboutScreen()
 {
 	fabgl::Canvas& cv = Canvas;
-	DrawFrame(cv, "About", "ESC Back   F1 Exit");
-	DrawLogo(cv, HEAD_Y);
+	// no title: the logo stands in its place
+	DrawFrame(cv, "", "ESC Back   F1 Exit");
+	DrawLogo(cv, TITLE_Y + 2);
 
 	static const char* const lines[] =
 	{
-		"Apple II emulator for ESP32",
+		"APPLE II+ IIe Emulator for TTGO-VGA32",
 		"Reinaldo Torres & Claude Code",
-		"CoCoByte Club",
 		"codesafe ESP32-VGA_AppleII_Emulator",
 		"MIT License",
 	};
 	cv.setBrushColor(T_BG);
-	int y = HEAD_Y + 16;
-	for (unsigned i = 0; i < sizeof(lines) / sizeof(lines[0]); i++, y += 10)
-	{
-		cv.setPenColor(i < 3 ? T_TEXT : T_DIM);
+	int y = TITLE_Y + 28;
+	cv.setPenColor(T_TEXT);
+	for (unsigned i = 0; i < sizeof(lines) / sizeof(lines[0]); i++, y += 11)
 		TextCentered(cv, &fabgl::FONT_6x8, BOX_X, BOX_W, y, lines[i]);
-	}
 	y += 1;
 	FillBox(cv, T_ACCENT, BOX_X + 48, y, BOX_X + BOX_W - 49, y);
 	y += 4;
@@ -310,13 +332,13 @@ void Supervisor::AboutScreen()
 #endif
 	strcpy(info[2].label, "Build date");
 	strcpy(info[2].value, FW_BUILD_DATE);
-	strcpy(info[3].label, "PSRAM free");
-	snprintf(info[3].value, sizeof(info[3].value), "%u KB",
-	         (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
-	strcpy(info[4].label, "PSRAM total");
-	snprintf(info[4].value, sizeof(info[4].value), "%u KB",
-	         (unsigned)(heap_caps_get_total_size(MALLOC_CAP_SPIRAM) / 1024));
-	for (int i = 0; i < 5; i++, y += LIST_ROW_H + 1)
+	// the ESP32's internal RAM, as byte-addressable heap: what the Apple's
+	// memory and the framebuffer have to fit in
+	strcpy(info[3].label, "IRAM free");
+	MemoryValue(info[3], MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+	strcpy(info[4].label, "PSRAM free");
+	MemoryValue(info[4], MALLOC_CAP_SPIRAM);
+	for (int i = 0; i < 5; i++, y += LIST_ROW_H + 3)
 	{
 		DrawRowAt(cv, LIST_X, y, LIST_W, 24, true, info[i], false, T_BG);
 		Trace("about: %s %s\n", info[i].label, info[i].value);
@@ -754,7 +776,7 @@ void Supervisor::DiskMenu()
 //////////////////////////////////////////////////////////////////////////
 // Setup
 
-enum { SET_MACHINE, SET_KEYBOARD, SET_SERIAL, SET_CAPTURE, SET_SPEED, SET_DEBUG, SET_COUNT };
+enum { SET_MACHINE, SET_KEYBOARD, SET_KEYSTICK, SET_SERIAL, SET_CAPTURE, SET_SPEED, SET_DEBUG, SET_COUNT };
 
 static const char* const serialNames[3] = { "Not installed", "Slot 1 (printer)", "Slot 2 (modem)" };
 
@@ -769,6 +791,10 @@ static void SetupRow(int idx, Row& row)
 		case SET_KEYBOARD:
 			strcpy(row.label, "Keyboard");
 			strlcpy(row.value, GetKeyboardLayoutProfile(CurrentKeyboardLayoutId())->name, sizeof(row.value));
+			break;
+		case SET_KEYSTICK:
+			strcpy(row.label, "Joystick keys");
+			strcpy(row.value, popupMachine->device.joystick.KeyStick() ? "ON" : "OFF");
 			break;
 		case SET_SERIAL:
 		{
@@ -798,7 +824,7 @@ static void SetupRow(int idx, Row& row)
 static int SetupIcon(int idx)
 {
 	static const uint8_t icons[SET_COUNT] =
-		{ ICON_MACHINE, ICON_KEYBOARD, ICON_SERIAL, ICON_CAPTURE, ICON_SPEED, ICON_SPIDER };
+		{ ICON_MACHINE, ICON_KEYBOARD, ICON_JOYSTICK, ICON_SERIAL, ICON_CAPTURE, ICON_SPEED, ICON_SPIDER };
 	return icons[idx];
 }
 
@@ -814,6 +840,9 @@ void Supervisor::SetupMenu()
 		{
 			case SET_MACHINE:  MachineMenu(); break;
 			case SET_KEYBOARD: KeyboardMenu(); break;
+			case SET_KEYSTICK:
+				machine->device.joystick.SetKeyStick(!machine->device.joystick.KeyStick());
+				break;
 			case SET_SERIAL:   SerialMenu(); break;
 			case SET_CAPTURE:
 			{

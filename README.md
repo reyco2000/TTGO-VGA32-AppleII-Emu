@@ -84,7 +84,7 @@ Pixel-exact captures, read back from the ESP32's framebuffer.
 - **Two emulated Disk II drives** that take 140K sector images (`.dsk` / `.do` in DOS 3.3 order, `.po` in ProDOS order) and nibblized `.nib` images. What programs write to a disk is saved back to its image on the SD card when the drive stops or the disk is ejected — keep copies of images you care about
 - **ProDOS hard disks** (`.hdv`, ProDOS-order `.2mg`, and `.po` images bigger than 140K, up to 32 MB) in slot 7, read and written a block at a time straight from the SD card. A mounted hard disk boots before the floppies
 - **Supervisor menu (F1)**: pauses emulation and opens a menu of icon tiles over the Apple's picture. **Disks** is the drive manager: buttons for drive 1, drive 2 and the hard disk above an SD card browser that walks subdirectories. **Setup** switches between the ][+ and the //e, picks the keyboard layout, puts a Super Serial Card in a slot, and sets the speed. **Reset**, **About** (firmware version and credits) and **Resume** complete the grid. Mounting never resets, so mid-game disk swaps work (multi-disk games like Ultima).
-- **Joystick from a PS/2 mouse**: a mouse in the board's second PS/2 jack is the Apple II joystick — the two paddles (`PDL(0)`/`PDL(1)`) follow the mouse, and its left and right buttons are pushbuttons 0 and 1 (see [Joystick](#joystick))
+- **Joystick from a PS/2 mouse**: a mouse in the board's second PS/2 jack is the Apple II joystick — the two paddles (`PDL(0)`/`PDL(1)`) follow the mouse, and its left and right buttons are pushbuttons 0 and 1. With no mouse, the arrow keys can be the stick (see [Joystick](#joystick))
 - **Runs standalone or under [ESP32_Bootloader](https://github.com/ESP-WORKS/ESP32_Bootloader)**: flash it on its own over USB, or put it on the SD card as one entry in the bootloader's multi-emulator menu. Every release ships both builds (see [ESP32_Bootloader](#esp32_bootloader-sd-card-menu))
 - **Super Serial Card** in slot 1 or 2, wired to the board's USB serial port: a terminal, a printer, or both at once with a capture file on the SD card (see [Super Serial Card](#super-serial-card))
 - **FPS overlay (F2)**: toggles a counter in the top right corner of the screen showing the frames drawn per second and the current speed (`60FPS 1X`)
@@ -247,6 +247,7 @@ Each file must be exactly the size shown. The serial log prints the CRC32 of eve
 - **Setup** holds the machine and emulator settings, one row each:
   - **Machine** switches between the Apple ][+ and the Apple //e. The choice is saved and the emulator restarts into it, remounting the disks that were in the drives.
   - **Keyboard** picks the PS/2 keyboard layout: US, Latin American, or Brazilian ABNT2. It takes effect as soon as you choose it, with no restart, and is remembered for the next boot.
+  - **Joystick keys** turns the keyboard joystick on and off (see [Joystick](#joystick)).
   - **Serial card** installs or removes the Super Serial Card, and **SD capture** turns the SD card capture file on and off (see [Super Serial Card](#super-serial-card)).
   - **Speed** and **Debug log** set the emulator speed and the serial debug output.
 - **Reset** (or `PR#6` from BASIC) boots a mounted disk. The **D1** and **D2** buttons in **Disks** show the mounted disks; pressing one ejects it.
@@ -303,7 +304,19 @@ A PS/2 mouse in the board's second PS/2 jack stands in for the Apple II joystick
 | left / right button | pushbuttons 0 and 1, same as Left / Right Alt |
 | middle button (or **F3**) | centre the stick |
 
-A mouse does not spring back to the middle like a joystick, so the stick stays where you leave it until you centre it. A short Applesoft program to check everything works is in [docs/JOYSTICK_TEST.md](docs/JOYSTICK_TEST.md).
+A mouse does not spring back to the middle like a joystick, so the stick stays where you leave it until you centre it.
+
+**Without a mouse**, turn on **Setup > Joystick keys** in the F1 menu and the keyboard is the joystick:
+
+| Key | Apple II |
+|---|---|
+| arrow keys | push the stick all the way; it springs back to the centre on release |
+| **Right Ctrl** | pushbutton 0 (Left Alt works too) |
+| **Right Alt** | pushbutton 1 |
+
+While it is on, those keys move the stick and type nothing, so turn it off for programs that read the arrow keys. The setting is kept across power cycles. A mouse keeps working next to it. Holding Right Ctrl still counts as Ctrl for other keys you press, and on the non-US layouts Right Alt is still AltGr.
+
+A short Applesoft program to check everything works is in [docs/JOYSTICK_TEST.md](docs/JOYSTICK_TEST.md).
 
 ### Keyboard layouts
 

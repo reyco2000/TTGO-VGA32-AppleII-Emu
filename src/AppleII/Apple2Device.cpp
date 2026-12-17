@@ -449,6 +449,21 @@ void Apple2Device::PlaySound()
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////// Keyboard
 
+// The keyboard joystick's keys (Setup > Joystick keys)
+static Joystick::Key StickKey(fabgl::VirtualKey vk)
+{
+	switch (vk)
+	{
+		case fabgl::VK_LEFT:  return Joystick::KEY_LEFT;
+		case fabgl::VK_RIGHT: return Joystick::KEY_RIGHT;
+		case fabgl::VK_UP:    return Joystick::KEY_UP;
+		case fabgl::VK_DOWN:  return Joystick::KEY_DOWN;
+		case fabgl::VK_RCTRL: return Joystick::KEY_FIRE0;
+		case fabgl::VK_RALT:  return Joystick::KEY_FIRE1;
+		default:              return Joystick::KEY_NONE;
+	}
+}
+
 void Apple2Device::UpdateKeyBoard()
 {
     if (!keyboard_ptr)
@@ -467,9 +482,12 @@ void Apple2Device::UpdateKeyBoard()
                       item.down ? "down" : "up  ", KeyName(item.vk), item.ASCII,
                       item.SHIFT, item.CTRL, item.LALT, item.RALT, item.CAPSLOCK);
 #endif
+        fabgl::VirtualKey vk = item.vk;
+        // while the keyboard is the joystick, its keys go to the stick only
+        if (item.down ? joystick.KeyDown(StickKey(vk)) : joystick.KeyUp(StickKey(vk)))
+            continue;
         if (!item.down)
             continue;
-        fabgl::VirtualKey vk = item.vk;
 
         if (vk == fabgl::VK_F1)
         {
@@ -498,7 +516,10 @@ void Apple2Device::UpdateKeyBoard()
         }
         if (vk == fabgl::VK_F12 && item.CTRL)
         {
-            // Ctrl-Reset; Ctrl+Alt+F12 is Open-Apple-Ctrl-Reset
+            // Ctrl-Reset; Ctrl+Alt+F12 is Open-Apple-Ctrl-Reset. Right Ctrl
+            // may be held as the joystick's fire key, which the //e would
+            // see as Open Apple: let it go first.
+            joystick.ReleaseKeys();
             resetRequested = true;
             continue;
         }

@@ -31,7 +31,7 @@ main/main.cpp                    Setup(): SD, VGA, PS/2, picks the machine, star
         ├── Memory                 page-table address map: Language Card, IIe MMU, $Cxxx ROM
         └── Apple2Device           soft switches, keyboard, speaker
               ├── Card* slots[8]   slot 6: DiskIICard, slot 7: HardDiskCard, slot 1 or 2: SuperSerialCard
-              ├── Joystick         paddles 0/1 and buttons from the PS/2 mouse
+              ├── Joystick         paddles 0/1 and buttons from the PS/2 mouse or the arrow keys
               └── AppleVideo       text / lores / hires / double hires -> VGA
   ├── MachineProfile               what distinguishes the models
   ├── RomLoader                    ROM files from /roms on the SD card
@@ -185,6 +185,13 @@ until `axis * 11` cycles have passed — 11 cycles being one pass of the ROM's
 PREAD loop — so `PDL()` counts exactly the axis value. `$C061`/`$C062` are the
 left/right mouse buttons OR'd with Left/Right Alt.
 
+The keyboard can be the stick too (Setup > Joystick keys, NVS key `kjoy`).
+`UpdateKeyBoard()` then offers every key press and release to
+`Joystick::KeyDown()`/`KeyUp()`, and a key the stick takes (arrows, Right Ctrl,
+Right Alt) never reaches the type-ahead queue. `ReleaseKeys()` lets go of
+everything held when the menu opens, since the menu drains the key queue, and
+before a Ctrl-Reset, where Right Ctrl held as fire 0 would read as Open Apple.
+
 **`AppleVideo`** (`src/AppleII/AppleVideo.*`) renders into the framebuffer as
 palette indices: a 560x192 picture at (40,4), each 40-column dot two pixels wide,
 in a black border. The palette is the 16 lores colours in Apple order, so a lores
@@ -204,7 +211,7 @@ loads the 16 entries.
 **`Supervisor`** (`src/Supervisor/`) is the F1 menu. `Supervisor::Run()` is
 called from the frame loop and returns only when the menu is closed, which is
 what pauses emulation. A grid of tiles leads to the disk manager (drive buttons
-D1, D2 and HD above the SD card browser), the Setup list (machine, keyboard,
+D1, D2 and HD above the SD card browser), the Setup list (machine, keyboard, joystick keys,
 serial card, capture, speed, debug log) and the About page; each screen is a
 function with its own key loop. It is split in three: `SupervisorLogic.h` is
 the hardware-free part (grid and list movement, the serial key decoder, name

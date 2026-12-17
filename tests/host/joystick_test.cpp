@@ -9,7 +9,8 @@
  *  File   : joystick_test.cpp
  *  Module : Host-side joystick test. Mouse motion to axis values,
  *           clamping, buttons, and the paddle timer bit that PREAD
- *           counts from $C070 to $C064-$C067.
+ *           counts from $C070 to $C064-$C067, and the keyboard
+ *           as the stick.
  *           Driven by tests/host/run-joystick-tests.sh.
  * ============================================================
 */
@@ -135,6 +136,84 @@ static void TestPreadCount()
 	}
 }
 
+// Keys as the stick: ends while held, centre on release, buttons OR'd with
+// the mouse's
+static void TestKeyStick()
+{
+	Joystick j;
+	expect(!j.KeyStick(), "key stick: off at first");
+	expect(!j.KeyDown(Joystick::KEY_LEFT), "off: key not taken");
+	expect(!j.KeyUp(Joystick::KEY_LEFT), "off: release not taken");
+	expectEq(j.Axis(0), 127, "off: stick does not move");
+
+	j.SetKeyStick(true);
+	expect(j.KeyStick(), "key stick: on");
+	expect(!j.KeyDown(Joystick::KEY_NONE) && !j.KeyUp(Joystick::KEY_NONE), "on: other keys not taken");
+
+	expect(j.KeyDown(Joystick::KEY_LEFT), "on: key taken");
+	expectEq(j.Axis(0), 0, "left: X at 0");
+	expectEq(j.Axis(1), 127, "left: Y untouched");
+	expect(j.KeyUp(Joystick::KEY_LEFT), "on: release taken");
+	expectEq(j.Axis(0), 127, "left released: centre");
+	j.KeyDown(Joystick::KEY_RIGHT);
+	expectEq(j.Axis(0), 255, "right: X at 255");
+	j.KeyDown(Joystick::KEY_UP);
+	expectEq(j.Axis(1), 0, "up: Y at 0, with right held");
+	j.KeyUp(Joystick::KEY_UP);
+	j.KeyDown(Joystick::KEY_DOWN);
+	expectEq(j.Axis(1), 255, "down: Y at 255");
+	j.KeyUp(Joystick::KEY_DOWN);
+	expectEq(j.Axis(0), 255, "right still held");
+
+	// opposite keys: the last one wins, its release gives the other back
+	j.KeyDown(Joystick::KEY_LEFT);
+	expectEq(j.Axis(0), 0, "left over right");
+	j.KeyDown(Joystick::KEY_RIGHT);        // the keyboard's auto-repeat
+	expectEq(j.Axis(0), 0, "a repeat does not move the stick");
+	j.KeyUp(Joystick::KEY_LEFT);
+	expectEq(j.Axis(0), 255, "back to right, still held");
+	j.KeyUp(Joystick::KEY_RIGHT);
+	expectEq(j.Axis(0), 127, "both released: centre");
+
+	// the mouse moved the axis across while the key was held: left as it is
+	j.KeyDown(Joystick::KEY_LEFT);
+	j.AddMotion(400, 0);
+	expectEq(j.Axis(0), 200, "mouse moves the axis under a held key");
+	j.KeyUp(Joystick::KEY_LEFT);
+	expectEq(j.Axis(0), 200, "release leaves the mouse's position");
+	j.Center();
+
+	// fire
+	j.KeyDown(Joystick::KEY_FIRE0);
+	expect(j.Button(0) && !j.Button(1), "fire 0");
+	j.SetButtons(false, false);            // a mouse report
+	expect(j.Button(0), "mouse report does not release a fire key");
+	j.KeyDown(Joystick::KEY_FIRE1);
+	expect(j.Button(0) && j.Button(1), "both fire keys");
+	j.SetButtons(true, false);
+	j.KeyUp(Joystick::KEY_FIRE0);
+	expect(j.Button(0), "mouse button outlives the fire key");
+	j.SetButtons(false, false);
+	expect(!j.Button(0) && j.Button(1), "fire 0 up, fire 1 held");
+
+	// the menu opens: everything held lets go, a late release is harmless
+	j.KeyDown(Joystick::KEY_UP);
+	j.AddMotion(100, 0);                   // X 177, no key on it
+	j.ReleaseKeys();
+	expectEq(j.Axis(1), 127, "ReleaseKeys: held axis centred");
+	expectEq(j.Axis(0), 177, "ReleaseKeys: the mouse's axis kept");
+	expect(!j.Button(1), "ReleaseKeys: fire up");
+	expect(j.KeyUp(Joystick::KEY_UP), "late release taken");
+	expectEq(j.Axis(1), 127, "late release does nothing");
+
+	// switched off with a key held
+	j.KeyDown(Joystick::KEY_DOWN);
+	j.KeyDown(Joystick::KEY_FIRE0);
+	j.SetKeyStick(false);
+	expectEq(j.Axis(1), 127, "switched off: centred");
+	expect(!j.Button(0), "switched off: fire up");
+}
+
 int main()
 {
 	printf("==> Joystick tests\n");
@@ -143,6 +222,7 @@ int main()
 	TestButtons();
 	TestPaddleTimer();
 	TestPreadCount();
+	TestKeyStick();
 	printf("%d checks, %d failures\n", checks, failures);
 	return failures ? 1 : 0;
 }

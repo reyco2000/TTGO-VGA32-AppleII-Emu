@@ -58,6 +58,10 @@ public:
 	}
 	static bool SaveSpeed(uint8_t s) { return SetU8("speed", s); }
 
+	// The keyboard as the joystick: arrows, Right Ctrl and Right Alt.
+	static bool LoadKeyStick(bool def) { return GetU8("kjoy", def) != 0; }
+	static bool SaveKeyStick(bool on) { return SetU8("kjoy", on); }
+
 	// Menu trace on the serial port, and terminal keys for the menu from it.
 	static bool LoadDebug(bool def) { return GetU8("debug", def) != 0; }
 	static bool SaveDebug(bool on) { return SetU8("debug", on); }
