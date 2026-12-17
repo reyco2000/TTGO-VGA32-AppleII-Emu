@@ -48,7 +48,7 @@ private:
 
 	// what the menu changes at once and saves to NVS on the way out
 	uint8_t keyboard0, speed0;
-	bool debug0;
+	bool debug0, keyStick0;
 	void SaveSettings();
 
 	// SD directory shown in the disk manager. The entries live in PSRAM,

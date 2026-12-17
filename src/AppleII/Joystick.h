@@ -8,8 +8,9 @@
  * ============================================================
  *  File   : Joystick.h
  *  Module : Apple II joystick (interface). Two axes built up from
- *           PS/2 mouse motion, two pushbuttons, and the 558 paddle
- *           timers read at $C064-$C067 and triggered at $C070.
+ *           PS/2 mouse motion or held keys, two pushbuttons, and the
+ *           558 paddle timers read at $C064-$C067 and triggered at
+ *           $C070.
  *           No FabGL or Arduino types, so it is tested on the host
  *           (tests/host/run-joystick-tests.sh).
  * ============================================================
@@ -31,6 +32,10 @@ public:
 	static const int MOUSE_STEPS = 2;
 	static const int CENTER = 127;
 
+	// The keys of the keyboard joystick. A direction and its opposite differ
+	// in bit 0; the odd one pushes its axis to 255.
+	enum Key { KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_FIRE0, KEY_FIRE1, KEY_NONE };
+
 	Joystick() { Reset(); }
 
 	void Reset();                                   // centred, buttons up, no timer running
@@ -40,13 +45,27 @@ public:
 	void AddMotion(int dx, int dy);
 	void SetButtons(bool b0, bool b1) { btn[0] = b0; btn[1] = b1; }
 
+	// The keyboard as the stick, alongside the mouse: an axis follows
+	// whichever moved it last, and the buttons of both count. A direction key
+	// holds its axis at the end; its release gives way to the opposite key if
+	// that is still held, and otherwise centres the axis.
+	void SetKeyStick(bool on);
+	bool KeyStick() const { return keyStick; }
+	// True when the stick takes the key, which is then not the Apple's
+	bool KeyDown(Key k);
+	bool KeyUp(Key k);
+	void ReleaseKeys();                             // for when key releases will be missed
+
 	void Trigger(long long tick) { trigTick = tick; }    // $C070
 	uint8_t ReadPaddle(int n, long long tick) const;     // $C064+n: bit 7 while timing
-	bool Button(int n) const { return n >= 0 && n < 2 && btn[n]; }
+	bool Button(int n) const { return n >= 0 && n < 2 && (btn[n] || Held(KEY_FIRE0 + n)); }
 	int Axis(int n) const;                               // 0..255; paddles 2, 3 read 0
 
 private:
 	int pos[2];                                     // in SUBUNITS
-	bool btn[2];
+	bool btn[2];                                    // the mouse's
+	bool keyStick;
+	uint8_t held;                                   // bit per Key
+	bool Held(int k) const { return (held >> k) & 1; }
 	long long trigTick;
 };

@@ -148,6 +148,7 @@ static void Setup()
     machine->device.speedMode = Settings::LoadSpeed(FramePacer::SPEED_1X);
 #endif
     pacer.SetSpeed((FramePacer::Speed)machine->device.speedMode);
+    machine->device.joystick.SetKeyStick(Settings::LoadKeyStick(false));
     // menu trace and serial keys; a development build can start with them on
 #ifndef SUP_DEBUG_DEFAULT
 #define SUP_DEBUG_DEFAULT 0
