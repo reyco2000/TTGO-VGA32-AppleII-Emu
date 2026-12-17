@@ -19,8 +19,6 @@
  * ============================================================
 */
 
-#include <Arduino.h>
-#include <SD.h>
 #include <esp_heap_caps.h>
 #include "fabgl.h"
 #include "Supervisor.h"
@@ -381,36 +379,30 @@ void Supervisor::ScanDir()
 		return;
 	}
 
-	File root = SD.open(curPath);
-	if ((!root || !root.isDirectory()) && !AtRoot())
+	plat::Dir dir = plat::storage::openDir(curPath);
+	if (!dir && !AtRoot())
 	{
-		if (root)
-			root.close();
 		strcpy(curPath, "/");
-		root = SD.open(curPath);
+		dir = plat::storage::openDir(curPath);
 	}
-	if (!root || !root.isDirectory())
+	if (!dir)
 	{
-		if (root)
-			root.close();
 		listError = "(SD card error)";
 		return;
 	}
 
-	for (File file = root.openNextFile(); file && entryCount < SUP_MAX_ENTRIES; file = root.openNextFile())
+	plat::DirEntry e;
+	while (entryCount < SUP_MAX_ENTRIES && dir.next(e))
 	{
-		const char* name = file.name();
 		// hidden entries, and names too long for an entry, are left out
-		if (name[0] == '.' || strlen(name) >= SUP_NAME_LEN)
+		if (e.name[0] == '.' || strlen(e.name) >= SUP_NAME_LEN)
 			continue;
-		bool isDir = file.isDirectory();
-		if (!isDir && DskImage::TypeFromPath(name) == DskImage::IMAGE_NONE)
+		if (!e.isDir && DskImage::TypeFromPath(e.name) == DskImage::IMAGE_NONE)
 			continue;
-		strcpy(entries[entryCount].name, name);
-		entries[entryCount].isDir = isDir;
+		strcpy(entries[entryCount].name, e.name);
+		entries[entryCount].isDir = e.isDir;
 		entryCount++;
 	}
-	root.close();
 
 	qsort(entries, entryCount, sizeof(SupEntry), compareEntries);
 	if (entryCount == 0 && AtRoot())
@@ -905,7 +897,7 @@ void Supervisor::MachineMenu()
 	TextCentered(cv, &fabgl::FONT_8x14, BOX_X, BOX_W, 92, msg);
 	cv.waitCompletion();
 	Trace("menu: restarting as %s\n", GetMachineProfile(id).name);
-	delay(400);                              // long enough to read
+	plat::delayMs(400);                       // long enough to read
 	Bootloader::Restart();                   // back into this app, not the boot menu
 }
 

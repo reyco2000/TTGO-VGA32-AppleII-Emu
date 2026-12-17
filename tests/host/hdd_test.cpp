@@ -137,6 +137,10 @@ static void TestCommands()
 	expect(Command(card, bus, 2, 0x70, 0x4000, 7) == HardDiskCard::ERR_NONE, "WRITE block 7 ok");
 	expect(memcmp(HostFiles()["/hd.po"].data() + 7 * 512, bus.mem + 0x4000, 512) == 0, "WRITE: block 7 in the file");
 	expect(HostFiles()["/hd.po"].size() == image.size(), "WRITE: file keeps its size");
+	expect(HostFlushes()["/hd.po"] == 1, "WRITE: on the card, not in a buffer, when the command returns");
+	HostFlushFails() = true;
+	expect(Command(card, bus, 2, 0x70, 0x4000, 7) == HardDiskCard::ERR_IO, "WRITE the card refuses: I/O error");
+	HostFlushFails() = false;
 
 	expect(Command(card, bus, 1, 0x70, 0x2000, BLOCKS) == HardDiskCard::ERR_IO, "block past the end: I/O error");
 	expect(Command(card, bus, 1, 0xF0, 0x2000, 0) == HardDiskCard::ERR_NO_DEVICE, "drive 2: no device");

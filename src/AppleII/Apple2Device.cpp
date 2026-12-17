@@ -47,7 +47,7 @@ static const char* KeyName(fabgl::VirtualKey vk)
 static void TraceTaken(BYTE keyboard)
 {
 	if (keyboard & 0x80)
-		Serial.printf("[key] program took $%02X\n", keyboard & 0x7F);
+		plat::console::printf("[key] program took $%02X\n", keyboard & 0x7F);
 }
 #endif
 
@@ -444,7 +444,7 @@ void Apple2Device::PlaySound()
 	sound_state = !sound_state;
 	// GPIO 25 is the audio jack; 26 used to be driven too, but it is the
 	// mouse port's clock line
-	digitalWrite(25, sound_state ? HIGH : LOW);
+	plat::speakerSet(sound_state);
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////// Keyboard
@@ -463,7 +463,7 @@ void Apple2Device::UpdateKeyBoard()
     while (keyboard_ptr->getNextVirtualKey(&item, 0))
     {
 #if KEY_TRACE
-        Serial.printf("[key] %s %-16s ascii=%02X shift=%d ctrl=%d lalt=%d ralt=%d caps=%d\n",
+        plat::console::printf("[key] %s %-16s ascii=%02X shift=%d ctrl=%d lalt=%d ralt=%d caps=%d\n",
                       item.down ? "down" : "up  ", KeyName(item.vk), item.ASCII,
                       item.SHIFT, item.CTRL, item.LALT, item.RALT, item.CAPSLOCK);
 #endif
@@ -547,7 +547,7 @@ void Apple2Device::UpdateKeyBoard()
     {
 #if KEY_TRACE
         BYTE c = keyQueue[keyHead];
-        Serial.printf("[key] latched $%02X '%c'\n", c, (c >= 0x20 && c < 0x7F) ? c : '.');
+        plat::console::printf("[key] latched $%02X '%c'\n", c, (c >= 0x20 && c < 0x7F) ? c : '.');
 #endif
         keyboard = keyQueue[keyHead] | 0x80;
         lastVK = keyQueueVK[keyHead];

@@ -20,7 +20,7 @@
 
 #pragma once
 
-#include <Arduino.h>
+#include "../Platform/Platform.h"
 #include "../BuildConfig.h"
 
 #if BUILD_TARGET == BUILD_TARGET_BOOTLOADER
@@ -43,7 +43,7 @@ public:
 #endif
 	}
 
-	// ESP.restart() that comes back to this app instead of the menu: select
+	// A restart that comes back to this app instead of the menu: select
 	// the running partition again, and setup() erases otadata once more.
 	static void Restart()
 	{
@@ -54,11 +54,11 @@ public:
 		{
 			esp_err_t err = esp_ota_set_boot_partition(running);
 			if (err != ESP_OK)
-				Serial.printf("[boot] cannot reselect %s (%d): restarting into the menu\n",
+				plat::console::printf("[boot] cannot reselect %s (%d): restarting into the menu\n",
 				              running->label, (int)err);
 		}
 #endif
-		ESP.restart();
+		plat::restart();
 	}
 
 	static const char* TargetName()

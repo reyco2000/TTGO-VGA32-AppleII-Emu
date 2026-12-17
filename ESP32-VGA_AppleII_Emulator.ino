@@ -214,13 +214,13 @@ void setup()
     bool remounted = false;
     for (int drive = 0; drive < 2; drive++)
     {
-        String path = Settings::LoadDisk(drive);
+        std::string path = Settings::LoadDisk(drive);
         if (path.length() == 0)
             continue;
         Settings::SaveDisk(drive, "");
         remounted |= machine->Mount(path.c_str(), drive);
     }
-    String hd = Settings::LoadHardDisk();
+    std::string hd = Settings::LoadHardDisk();
     if (hd.length() > 0)
     {
         Settings::SaveHardDisk("");

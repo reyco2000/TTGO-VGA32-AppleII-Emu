@@ -69,7 +69,7 @@ private:
 	BYTE rom[256];
 	int slot;
 	CardBus* bus;
-	File file;                   // open for as long as the image is mounted
+	plat::File file;                   // open for as long as the image is mounted
 	char filename[400];
 	uint32_t dataOffset;         // 64 after a .2mg header, else 0
 	uint16_t blocks;

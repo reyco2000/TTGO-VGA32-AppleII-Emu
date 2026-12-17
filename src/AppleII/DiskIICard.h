@@ -40,7 +40,7 @@ struct FloppyDrive
 	FloppyDrive()
 	{
 		DEBUG_PRINTLN("Construct FloppyDrive");
-		data = (BYTE*)ps_malloc(DISKSIZE);
+		data = (BYTE*)malloc(DISKSIZE);
 	}
 
 	void Reset()
