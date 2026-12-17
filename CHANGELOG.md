@@ -2,7 +2,7 @@
 
 What changed in each version of the TTGO-VGA32 APPLE II+ IIe Emulator, newest first. The firmware files are on the [Releases](https://github.com/reyco2000/TTGO-VGA32-AppleII-Emu/releases) page.
 
-## Unreleased
+## [0.12.0](https://github.com/reyco2000/TTGO-VGA32-AppleII-Emu/releases/tag/v0.12.0) - 2026-12-17
 
 - **Keyboard joystick.** No mouse? **Setup > Joystick keys** makes the arrow keys the stick, with **Right Ctrl** and **Right Alt** as its buttons. See [Joystick](docs/USAGE.md#joystick).
 - **About shows free internal RAM** as well as PSRAM, and the logo is drawn in its proper proportions.

@@ -246,7 +246,7 @@ void Supervisor::SaveSettings()
 #define LOGO_H         12
 #define LOGO_ROW_BYTES 12
 #define LOGO_SCALE_X   4
-#define LOGO_DRAWN_H   20
+#define LOGO_SCALE_Y   2
 static const unsigned char logoCocoByte[LOGO_H * LOGO_ROW_BYTES] =
 {
 	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
@@ -264,15 +264,15 @@ static const unsigned char logoCocoByte[LOGO_H * LOGO_ROW_BYTES] =
 };
 
 // The logo at four screen pixels a dot, each run of set dots as one box. A
-// pixel is 2.4 times taller than wide, so 20 lines (12 * 4 / 2.4) keep the
-// logo's proportions: some of its rows are drawn twice.
+// pixel is twice as tall as it is wide, so two lines a row keep the logo's
+// proportions.
 static void DrawLogo(fabgl::Canvas& cv, int y)
 {
 	const int sx = LOGO_SCALE_X;
 	int x0 = BOX_X + (BOX_W - LOGO_W * sx) / 2;
-	for (int line = 0; line < LOGO_DRAWN_H; line++)
+	for (int line = 0; line < LOGO_H * LOGO_SCALE_Y; line++)
 	{
-		int row = line * LOGO_H / LOGO_DRAWN_H;
+		int row = line / LOGO_SCALE_Y;
 		int start = -1;
 		for (int col = 0; col <= LOGO_W; col++)
 		{
@@ -311,7 +311,7 @@ void Supervisor::AboutScreen()
 		"MIT License",
 	};
 	cv.setBrushColor(T_BG);
-	int y = TITLE_Y + 28;
+	int y = TITLE_Y + 32;
 	cv.setPenColor(T_TEXT);
 	for (unsigned i = 0; i < sizeof(lines) / sizeof(lines[0]); i++, y += 11)
 		TextCentered(cv, &fabgl::FONT_6x8, BOX_X, BOX_W, y, lines[i]);

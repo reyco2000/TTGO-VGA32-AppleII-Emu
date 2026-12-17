@@ -47,10 +47,10 @@ Pixel-exact captures, read back from the ESP32's framebuffer.
 </tr>
 <tr>
 <td width="50%"><img src="pictures/supervisor-tiles-menu.png" width="400" alt="Supervisor tiled menu"><br><sub><b>F1</b> supervisor: Disks, Setup, Reset, About and Resume tiles, over the paused Apple screen.</sub></td>
-<td width="50%"><img src="pictures/Setup.png" width="400" alt="Setup Menu"><br><sub><b>SETUP</b>: machine, keyboard layout, serial card, printer capture, speed and debug log.</sub></td>
+<td width="50%"><img src="pictures/Setup.png" width="400" alt="Setup Menu"><br><sub><b>SETUP</b>: machine, keyboard layout, joystick keys, serial card, printer capture, speed and debug log.</sub></td>
 </tr>
 <tr>
-<td width="50%"><img src="pictures/About.png" width="400" alt="About page"><br><sub><b>ABOUT</b>: machine, CPU, firmware version and credits.</sub></td>
+<td width="50%"><img src="pictures/About.png" width="400" alt="About page"><br><sub><b>ABOUT</b>: machine, firmware version, free memory and credits.</sub></td>
 <td width="50%"><img src="pictures/DKK.png" width="400" alt="DONKEY KONG"><br><sub>Donkey Kong.</sub></td>
 </tr>
 <tr>
@@ -77,7 +77,7 @@ Pixel-exact captures, read back from the ESP32's framebuffer.
 
 No toolchain needed, just Chrome or Edge:
 
-1. Download `ESP32-AppleII-v0.11.0.bin` from [Releases](https://github.com/reyco2000/TTGO-VGA32-AppleII-Emu/releases) and connect the board over USB.
+1. Download `ESP32-AppleII-v0.12.0.bin` from [Releases](https://github.com/reyco2000/TTGO-VGA32-AppleII-Emu/releases) and connect the board over USB.
 2. Open the [ESP Web Tool](https://espressif.github.io/esptool-js/), click **Connect** and pick the board's serial port.
 3. Set the offset to `0x0000`, choose the file and click **Program**.
 
@@ -153,8 +153,8 @@ If you're planning to dig in, start with [docs/ARCHITECTURE.md](docs/ARCHITECTUR
 
 ## What's new
 
-**Coming in the next release**
-- **Keyboard joystick**: play with the arrow keys when there is no mouse.
+**In 0.12.0**
+- **Keyboard joystick**: play with the arrow keys when there is no mouse. Turn it on in **F1 > Setup > Joystick keys**.
 - **About** shows free internal RAM as well as PSRAM.
 
 **In 0.11.0**

@@ -43,8 +43,9 @@
 #define T_VIOLET  fabgl::RGB888(158, 40, 181)    // Pantone 253
 #define T_BLUE    fabgl::RGB888(0, 160, 223)     // Pantone 299
 
-// Layout, in framebuffer pixels: 640x200, each pixel 2.4 times taller than
-// wide. Text is drawn at double width, 16 pixels a character (12 for hints).
+// Layout, in framebuffer pixels: 640x200, each line drawn twice on a 640x480
+// signal, so a pixel is twice as tall as it is wide. Text is drawn at double
+// width, 16 pixels a character (12 for hints).
 #define SUP_SCREEN_W 640
 #define SUP_SCREEN_H 200
 #define BOX_X      48
