@@ -52,6 +52,10 @@ public:
 	FrameStep Begin(uint32_t nowUs, bool diskBusy);
 	// After emulating and drawing: microseconds to wait before the next Begin.
 	uint32_t End(uint32_t nowUs) const;
+	// The current step: does it keep real time, and if so when was it due to
+	// start. Regular to the microsecond even when the step itself was late.
+	bool     Paced() const { return paced; }
+	uint32_t FrameStart() const { return deadline - FRAME_US; }
 
 private:
 	Speed    speed;

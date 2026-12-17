@@ -6,6 +6,7 @@ An Apple ][+ and Apple //e (enhanced) emulator that runs entirely on an ESP32 (L
 
 - **New base: [FabGL2](https://github.com/fdivitto/FabGL2) and ESP-IDF 6.1** replace FabGL 1.x and the Arduino core. Everything works as before, and settings saved by 0.10.0 carry over when only the parts are flashed (see [docs/BUILD_AND_RELEASE.md](docs/BUILD_AND_RELEASE.md#2-flash-locally-to-test-before-publishing)).
 - **Faster at MAX.** The ][+ runs at about 346% of a real Apple II (was 265%) and the //e at about 359% (was 279%). *Karateka* loads in under 15 s instead of 20 s.
+- **Sound at the right pitch.** At 1X the speaker now plays in real Apple II time. Earlier versions played it as fast as the ESP32 emulated it, about 2.6 times too high and broken up by silence 60 times a second. At MAX, and while a disk is loading, sound still runs at emulation speed.
 - **The //e's auxiliary memory is in fast internal RAM**; it used to be in PSRAM.
 
 ## What's new in 0.10.0

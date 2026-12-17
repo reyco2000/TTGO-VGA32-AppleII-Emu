@@ -30,7 +30,10 @@ void begin();
 uint32_t millis();
 uint32_t micros();
 void delayMs(uint32_t ms);
-void speakerSet(bool high);
+// Flips the speaker line: now, dropping flips still waiting, or when micros()
+// reaches us. Flips must be handed over in the order they are due.
+void speakerFlip();
+void speakerFlipAt(uint32_t us);
 void restart();
 
 // The USB serial port: the log, and the line of the Super Serial Card.

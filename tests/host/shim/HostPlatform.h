@@ -47,7 +47,8 @@ namespace plat
 inline uint32_t millis() { return (uint32_t)HostMillis(); }
 inline uint32_t micros() { return (uint32_t)HostMillis() * 1000; }
 inline void delayMs(uint32_t) {}
-inline void speakerSet(bool) {}
+inline void speakerFlip() {}
+inline void speakerFlipAt(uint32_t) {}
 inline void restart() {}
 
 namespace console

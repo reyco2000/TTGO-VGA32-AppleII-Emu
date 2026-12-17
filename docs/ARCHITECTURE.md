@@ -232,7 +232,7 @@ purpose for floppy images and render caches.
 warns on a PSRAM fallback — watch that output if emulation speed suddenly drops.
 
 The //e needs about 149K of internal RAM (main and auxiliary 64K each, a 16K
-ROM, the page tables) and leaves about 16K free, with a 12K largest block.
+ROM, the page tables) and leaves about 14.5K free, with a 12K largest block.
 `AllocFast()` keeps 14K back (`FAST_RESERVE`) for `EmulationTask`'s 8K stack and
 for SD transfers, so if static RAM use grows, the last block (4K of auxiliary
 Language Card) goes to PSRAM first. That costs little; losing the task's stack
@@ -263,6 +263,16 @@ where `app_main()` runs. Emulating there cost a third of the speed, so the
 emulator runs in its own task on core 0, which has nothing else to do (no WiFi or
 BT). The task never yields, so core 0's idle-task watchdog is disabled in
 `sdkconfig.defaults`.
+
+### Speaker flips are scheduled, not played as they happen
+
+`FramePacer` emulates a whole frame in a burst and then waits, so a flip written
+to the pin as `$C030` is read plays at the host's speed: too high, then silent
+until the next frame. `SpeakerClock` (`src/AppleII/SpeakerClock.h`, host-tested
+with the pacer) turns the CPU's cycle count into the time the flip is due, 6 ms
+late so that a slow drawing does not disturb it, and `plat::speakerFlipAt()`
+plays it from a timer interrupt on core 0. On MAX and while the disk runs there
+is no real time to go by, and flips go straight out.
 
 ### Remap after every banking change
 

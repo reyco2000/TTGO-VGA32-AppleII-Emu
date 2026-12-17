@@ -25,6 +25,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "driver/gpio.h"
+#include "driver/gptimer.h"
 #include "driver/sdspi_host.h"
 #include "driver/spi_common.h"
 #include "esp_system.h"
@@ -70,7 +71,103 @@ void begin()
 uint32_t millis() { return (uint32_t)(esp_timer_get_time() / 1000); }
 uint32_t micros() { return (uint32_t)esp_timer_get_time(); }
 void delayMs(uint32_t ms) { vTaskDelay(pdMS_TO_TICKS(ms)); }
-void speakerSet(bool high) { gpio_set_level(PIN_SPEAKER, high); }
+
+// Speaker flips waiting for their time, oldest first, played by a timer
+// interrupt. One latency plus one frame of them fits up to some 20,000 a
+// second; past that the emulation, which is ahead of real time, waits.
+static const uint32_t FLIPS = 512;                 // a power of two
+static struct
+{
+	portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
+	gptimer_handle_t timer = nullptr;
+	uint32_t due[FLIPS];
+	volatile uint32_t head = 0, tail = 0;          // free-running; equal when empty
+	bool level = false;
+} spk;
+
+static void FlipPin()
+{
+	spk.level = !spk.level;
+	gpio_set_level(PIN_SPEAKER, spk.level);
+}
+
+// With the lock held: plays what is due and sets the timer for the next one
+static void PlayFlips()
+{
+	uint32_t now = micros();
+	while (spk.tail != spk.head && (int32_t)(spk.due[spk.tail % FLIPS] - now) <= 1)
+	{
+		FlipPin();
+		spk.tail = spk.tail + 1;
+	}
+	if (spk.tail == spk.head)
+		return;
+	// the timer counts from when it was created: go by the distance
+	uint64_t count;
+	gptimer_get_raw_count(spk.timer, &count);
+	gptimer_alarm_config_t alarm = {};
+	uint32_t wait = spk.due[spk.tail % FLIPS] - now;
+	alarm.alarm_count = count + (wait < 5 ? 5 : wait);   // never set it in the past
+	gptimer_set_alarm_action(spk.timer, &alarm);
+}
+
+static bool OnFlipTimer(gptimer_handle_t, const gptimer_alarm_event_data_t*, void*)
+{
+	portENTER_CRITICAL_ISR(&spk.lock);
+	PlayFlips();
+	portEXIT_CRITICAL_ISR(&spk.lock);
+	return false;
+}
+
+// From the first flip, so that the interrupt lands on the emulation task's
+// core: the other one's video interrupt would make the tone rough.
+static bool FlipTimerReady()
+{
+	static bool tried = false;
+	if (tried)
+		return spk.timer != nullptr;
+	tried = true;
+	gptimer_config_t cfg = {};
+	cfg.clk_src = GPTIMER_CLK_SRC_DEFAULT;
+	cfg.direction = GPTIMER_COUNT_UP;
+	cfg.resolution_hz = 1000000;
+	gptimer_event_callbacks_t cb = {};
+	cb.on_alarm = OnFlipTimer;
+	gptimer_handle_t t = nullptr;
+	if (gptimer_new_timer(&cfg, &t) != ESP_OK)
+		return false;
+	if (gptimer_register_event_callbacks(t, &cb, nullptr) != ESP_OK ||
+	    gptimer_enable(t) != ESP_OK || gptimer_start(t) != ESP_OK)
+		return false;
+	spk.timer = t;
+	return true;
+}
+
+void speakerFlip()
+{
+	portENTER_CRITICAL(&spk.lock);
+	spk.tail = spk.head;
+	FlipPin();
+	portEXIT_CRITICAL(&spk.lock);
+}
+
+void speakerFlipAt(uint32_t us)
+{
+	if (!FlipTimerReady())
+	{
+		speakerFlip();
+		return;
+	}
+	while (spk.head - spk.tail == FLIPS)
+		;
+	portENTER_CRITICAL(&spk.lock);
+	bool idle = spk.head == spk.tail;
+	spk.due[spk.head % FLIPS] = us;
+	spk.head = spk.head + 1;
+	if (idle)
+		PlayFlips();
+	portEXIT_CRITICAL(&spk.lock);
+}
 
 void restart()
 {

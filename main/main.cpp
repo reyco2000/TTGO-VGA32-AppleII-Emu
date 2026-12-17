@@ -293,6 +293,7 @@ static void RunFrame()
         }
 
         FrameStep step = pacer.Begin((uint32_t)esp_timer_get_time(), machine->device.GetDiskMotorState());
+        machine->device.speakerClock.BeginFrame(pacer.Paced(), pacer.FrameStart(), machine->cpu.tick);
         machine->Run((long long)FramePacer::CYCLES_PER_FRAME * step.frames);
         if (machine->device.supervisorRequested)
         {

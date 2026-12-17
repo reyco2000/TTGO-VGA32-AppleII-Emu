@@ -438,13 +438,13 @@ void Apple2Device::UpdateInput()
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////// 
 
-static bool sound_state = false;
 void Apple2Device::PlaySound()
 {
-	sound_state = !sound_state;
-	// GPIO 25 is the audio jack; 26 used to be driven too, but it is the
-	// mouse port's clock line
-	plat::speakerSet(sound_state);
+	uint32_t due;
+	if (speakerClock.DueAt(cpu->CurrentTick(), due))
+		plat::speakerFlipAt(due);
+	else
+		plat::speakerFlip();
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////// Keyboard
