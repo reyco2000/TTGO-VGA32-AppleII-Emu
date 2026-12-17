@@ -6,7 +6,7 @@ What changed in each version of the TTGO-VGA32 APPLE II+ IIe Emulator, newest fi
 
 - **Keyboard joystick.** No mouse? **Setup > Joystick keys** makes the arrow keys the stick, with **Right Ctrl** and **Right Alt** as its buttons. See [Joystick](docs/USAGE.md#joystick).
 - **About shows free internal RAM** as well as PSRAM, and the logo is drawn in its proper proportions.
-- The README is shorter: the full manual is now [docs/USAGE.md](docs/USAGE.md), and the version history lives in this file.
+- The README is shorter: the full manual is now [docs/USAGE.md](docs/USAGE.md), building and flashing are in [docs/BUILD_AND_FLASH.md](docs/BUILD_AND_FLASH.md), and the version history lives in this file.
 - The sample disk images are no longer in the repository.
 
 ## [0.11.0](https://github.com/reyco2000/TTGO-VGA32-AppleII-Emu/releases/tag/v0.11.0) - 2026-12-17

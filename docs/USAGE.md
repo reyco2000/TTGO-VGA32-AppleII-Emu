@@ -3,6 +3,7 @@
 The full manual. For flashing and setting up the SD card, see the [README](../README.md).
 
 - [The basics](#the-basics)
+- [SD card and ROM files](#sd-card-and-rom-files)
 - [Super Serial Card](#super-serial-card)
 - [Joystick](#joystick)
 - [Keyboard layouts](#keyboard-layouts)
@@ -30,6 +31,24 @@ The full manual. For flashing and setting up the SD card, see the [README](../RE
 | **Ctrl+Left Alt+F12** | //e: Open-Apple-Ctrl-Reset, a cold boot |
 | **Ctrl+Left Alt+Right Alt+F12** | //e: the built-in self-test, which ends with "System OK" |
 | **Left Alt / Right Alt** | Open Apple / Solid Apple (pushbuttons 0 and 1) |
+
+## SD card and ROM files
+
+What has to be on the card is listed in the [README](../README.md#sd-card). The details:
+
+- Disk images can sit in the root or in any folder; the F1 browser walks both.
+- What programs write is saved back to the image on the card: a floppy's when its drive stops or the disk is ejected, a hard disk's straight away.
+- With no card or no disk mounted the machine still boots straight to BASIC.
+- `/roms` can also hold replacements for two built-in ROMs: `apple2plus.rom` (12,288 bytes, Applesoft and Autostart) and `diskii.rom` (256 bytes, boot PROM 341-0027).
+- The card is driven over SPI on the on-board socket (SCK 14, MISO 2, MOSI 12, CS 13), which matters only if you are adapting the firmware to a different board.
+
+The //e system ROM is often found as two 8K halves; join them in this order:
+
+```bash
+cat 342-0304-a.e10 342-0303-a.e8 > apple2e_enhanced.rom
+```
+
+Each file must be exactly the size shown. The serial log prints the CRC32 of every ROM it loads, so a dump can be checked against a known-good one. If the //e files are missing, **Setup > Machine** marks the model "needs ROM" and names the missing file when it is chosen, and a //e saved as the startup machine falls back to the ][+ with a note in the F1 menu.
 
 ## Super Serial Card
 
