@@ -9,7 +9,7 @@
 #  File   : run-disk-tests.sh
 #  Module : Builds and runs the host-side Disk II card test
 #           (tests/host/disk_test.cpp plus the real DiskIICard.cpp
-#           and DskImage.cpp) against the Arduino/SD shims.
+#           and DskImage.cpp) against the host platform layer.
 # ============================================================
 #
 # Usage:  tests/host/run-disk-tests.sh

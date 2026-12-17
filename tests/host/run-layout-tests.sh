@@ -28,8 +28,10 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 BUILD="$HERE/build"
 GEN="$BUILD/gen"
 
-FABGL="${FABGL_DIR:-$HOME/Arduino/libraries/FabGL}"
-[ -d "$FABGL/src" ] || { echo "error: FabGL not found at $FABGL (set FABGL_DIR)"; exit 1; }
+# the copy a firmware build downloaded, or a clone of FabGL2 next to this repository
+FABGL="${FABGL_DIR:-$ROOT/managed_components/fdivitto__fabgl}"
+[ -d "$FABGL/src" ] || FABGL="$ROOT/../FabGL2/components/fabgl"
+[ -d "$FABGL/src" ] || { echo "error: FabGL2 not found: build the firmware once, or set FABGL_DIR"; exit 1; }
 
 mkdir -p "$GEN"
 

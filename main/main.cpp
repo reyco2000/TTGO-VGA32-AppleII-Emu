@@ -263,7 +263,7 @@ static bool SerialMenuKey()
 }
 
 // One video frame: emulate (or run the supervisor), render, count FPS.
-// Runs in EmulationTask on core 0, see setup().
+// Runs in EmulationTask on core 0, see Setup().
 static void RunFrame()
 {
     bool drew = true;

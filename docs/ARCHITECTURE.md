@@ -9,8 +9,14 @@ performance or correctness rather than failing the build.
 
 The emulation core is decoupled from the ESP32/FabGL platform layer.
 `Apple2Machine` and its components know nothing about VGA or FabGL directly.
-Only `VGA` (`src/VGA/VGA.h`), the `.ino`, `src/Supervisor/`, and the PS/2
-keyboard and mouse code in `Apple2Device.cpp` touch `fabgl::` types.
+Only `VGA` (`src/VGA/VGA.h`), `main/main.cpp`, `src/Supervisor/`, the PS/2
+keyboard and mouse code in `Apple2Device.cpp` and the serial port in
+`Platform_idf.cpp` touch `fabgl::` types.
+
+Time, the serial console, the SD card, the speaker pin and restarts go through
+`src/Platform/Platform.h`. `Platform_idf.cpp` implements it on ESP-IDF and
+`tests/host/shim/HostPlatform.h` for the host tests. SD paths are relative to the
+card (`/roms/ssc.rom`); only `Platform_idf.cpp` knows it is mounted at `/sd`.
 
 `AppleVideo.cpp` and `AppleFont.cpp` do include `VGA.h` (and so, transitively,
 `fabgl.h`) in order to draw — but they use only the `VGA` wrapper, never
@@ -19,7 +25,7 @@ the single place where the emulator meets real hardware pixels, and porting to
 another display backend should mean rewriting that one file.
 
 ```
-ESP32-VGA_AppleII_Emulator.ino   setup: SD, VGA, PS/2, picks the machine, starts EmulationTask
+main/main.cpp                    Setup(): SD, VGA, PS/2, picks the machine, starts EmulationTask
   └── Apple2Machine                one MachineProfile: Apple ][+ or Apple //e (enhanced)
         ├── CPU                    6502 / 65C02 interpreter
         ├── Memory                 page-table address map: Language Card, IIe MMU, $Cxxx ROM
@@ -30,6 +36,7 @@ ESP32-VGA_AppleII_Emulator.ino   setup: SD, VGA, PS/2, picks the machine, starts
   ├── MachineProfile               what distinguishes the models
   ├── RomLoader                    ROM files from /roms on the SD card
   ├── Settings                     NVS: the chosen machine, disks to remount
+  ├── Platform                     time, serial console, SD card, speaker pin, restart
   ├── VGA                          the only fabgl:: seam (VGA16Controller, 640x200)
   └── Supervisor                   F1 menu
 ```
@@ -43,20 +50,20 @@ these fields rather than model names, so the Apple IIc and IIc Plus are meant to
 arrive as new rows plus the hardware they add (new `Card`s, the IIc's extra
 switches), not as a rewrite. The ids are stored in NVS: never renumber them.
 
-At boot `setup()` reads the saved model (`Tools/Settings.h`), checks with
+At boot `Setup()` reads the saved model (`Tools/Settings.h`), checks with
 `RomLoader::FirstMissing` that its ROM files are on the card, and falls back to
 the ][+ — whose ROMs are built in (`rombios.h`) — if they are not, keeping the
 reason as `bootNote` for the supervisor. Switching model in the supervisor saves
-the choice and the mounted disk paths and calls `ESP.restart()`, so each model's
-memory is laid out on a clean heap; `setup()` remounts the disks once.
+the choice and the mounted disk paths and restarts the ESP32, so each model's
+memory is laid out on a clean heap; `Setup()` remounts the disks once.
 
 ### Main loop
 
-`setup()` brings up PSRAM, the SD card (SPI pins 14/2/12/13, CS 13), FabGL's VGA
+`Setup()` brings up the serial port, the SD card (SPI pins 14/2/12/13, CS 13), FabGL's VGA
 controller (a 640x200 16-colour framebuffer, shown line-doubled on standard
 640x480@60Hz timing) and the PS/2 keyboard, creates the machine and the
 supervisor, and starts `EmulationTask` on **core 0** (see the constraints
-below). The Arduino `loop()` task then deletes itself.
+below). `app_main()` then returns.
 
 `RunFrame()` asks `FramePacer` (`src/AppleII/FramePacer.*`, tested on the host
 by `tests/host/run-pacer-tests.sh`) what to do each pass. A real Apple II draws
@@ -214,38 +221,48 @@ accident and expensive to diagnose afterwards.
 
 ### Emulated memory must stay in internal SRAM
 
-All memory blocks are allocated with `heap_caps_malloc(MALLOC_CAP_INTERNAL)`,
-**not** `ps_malloc`. The 6502 core touches them on nearly every emulated cycle,
+All memory blocks are allocated with `heap_caps_malloc(MALLOC_CAP_INTERNAL)`. The 6502 core touches them on nearly every emulated cycle,
 and PSRAM's SPI latency — plus a 32K cache that cannot hold the working set —
 made the interpreter roughly **1.6x slower**.
 
-Plain `malloc()` is not sufficient either: the Arduino core builds with
-`CONFIG_SPIRAM_USE_MALLOC`, so large allocations can still land in PSRAM.
+Plain `malloc()` is not sufficient: `sdkconfig.defaults` sets
+`CONFIG_SPIRAM_USE_MALLOC`, so anything above 4 KB lands in PSRAM. That is on
+purpose for floppy images and render caches.
 `Memory::Create()` allocates hottest-first, logs where each block ended up and
 warns on a PSRAM fallback — watch that output if emulation speed suddenly drops.
 
-The //e needs about 146K of internal RAM (main and auxiliary 64K each, a 16K
-ROM, the page tables) and leaves only ~22K free, with a 14K largest block. That
-is why `EmulationTask`'s stack is 8K, and why the `.ino` falls back to running
-the emulator from `loop()` if the task cannot be created. The boot log prints
-`[mem] internal free ..., largest block ...` just before creating it.
+The //e needs about 149K of internal RAM (main and auxiliary 64K each, a 16K
+ROM, the page tables) and leaves about 16K free, with a 12K largest block.
+`AllocFast()` keeps 14K back (`FAST_RESERVE`) for `EmulationTask`'s 8K stack and
+for SD transfers, so if static RAM use grows, the last block (4K of auxiliary
+Language Card) goes to PSRAM first. That costs little; losing the task's stack
+would mean running the emulator in `app_main()` on the video interrupt's core,
+which is the fallback. The boot log prints `[mem] internal free ..., largest
+block ...` just before creating the task. Large constant tables must be `const`,
+or they take internal RAM.
 
 ### The framebuffer must stay in internal SRAM too
 
 `VGA16Controller`'s interrupt handler converts the framebuffer to signal levels
-line by line. Some FabGL installs are patched to put the framebuffer in PSRAM
-(this project's build machine has one); there the ISR streams it over the same
-bus the flash-resident interpreter uses, and emulation lost ~20%.
-`AppleVGAController` overrides `allocateViewPort()` to use internal RAM
-whichever FabGL is installed. The framebuffer being internal also keeps the ISR
-safe while flash is written (NVS saves), when PSRAM and flash are unreachable.
+line by line. FabGL2 can put it in PSRAM (`setFrameBufferCaps()`); there the ISR
+streams it over the same bus the flash-resident interpreter uses, and emulation
+lost ~20%. Leave it at the default, internal RAM. That also keeps the ISR safe
+while flash is written (NVS saves), when PSRAM and flash are unreachable.
+
+### The SD card's data line needs its pull-up
+
+The board has no pull-up on MISO (GPIO 2), so `storage::mount()` turns on the
+ESP32's own. ESP-IDF's SD driver waits for that line to read high before each
+command, up to 40 ms: without the pull-up one hard disk block takes 80 ms instead
+of 1.6.
 
 ### Emulation runs off the video interrupt's core
 
 The VGA16 ISR is pinned to core 1 (`FABGLIB_VIDEO_CPUINTENSIVE_TASKS_CORE`),
-where the Arduino loop runs. Emulating there cost a third of the speed, so the
+where `app_main()` runs. Emulating there cost a third of the speed, so the
 emulator runs in its own task on core 0, which has nothing else to do (no WiFi or
-BT). The task never yields, so core 0's idle-task watchdog is disabled.
+BT). The task never yields, so core 0's idle-task watchdog is disabled in
+`sdkconfig.defaults`.
 
 ### Remap after every banking change
 
@@ -337,21 +354,17 @@ keys: arrows, Enter, Esc, Tab, PgUp/PgDn, Home/End, and F1 (`ESC O P`) to open
 or close the menu. Both stop while the Super Serial Card is installed, since
 the port is then the card's line.
 
-### No partitions.csv in the sketch folder
+### Keep the partition offsets
 
-The ESP32 Arduino core uses a `partitions.csv` found in the sketch folder
-instead of the `PartitionScheme` in the FQBN — and copies it into the build
-cache, where it outlives the file. The repository used to carry one from the
-upstream code: a 928K app and no partition named `nvs`, so every settings save
-failed while arduino-cli still reported the 3 MB `huge_app` limit.
-`tools/build-firmware.sh` compiles with `--clean` so a stale table cannot survive
-into a release.
+`partitions.csv` has the same layout as releases 0.3.0 to 0.10.0 (Arduino's
+`huge_app`). Moving `nvs` would lose every user's saved settings on an upgrade.
+The same goes for the NVS namespace, keys and types in `Tools/Settings.h`.
 
 ## Emulation speed
 
 At 1X the machine runs at 100% of a real Apple II and draws 60 frames a second.
-At MAX the idle ][+ runs at about 266% (40 passes of four frames a second), and
-*Karateka* loads in about 19 seconds. Measure with a `PERF_TRACE` build (see
+At MAX the idle ][+ runs at about 346% and the //e at about 359%, and *Karateka*
+loads in about 15 seconds. (0.10.0, on the Arduino core: 265%, 279% and 20 s.) Measure with a `PERF_TRACE` build (see
 [BUILD_AND_RELEASE.md](BUILD_AND_RELEASE.md#measuring-speed)). Four things
 dominate performance, all found by measuring on hardware rather than by reading
 the code:
@@ -394,12 +407,10 @@ specifically re-working floppy loading.
 
 ## Building
 
-The build targets a plain ESP32 (TTGO VGA32-class board) via the FQBN
-`esp32:esp32:esp32:PSRAM=enabled,PartitionScheme=huge_app`; adjust the FQBN
-board options for other ESP32 variants. Entry point is
-`ESP32-VGA_AppleII_Emulator.ino`, with sources under `src/` per the Arduino
-sketch layout. Requires arduino-cli core `esp32:esp32` 2.0.x (**not** 3.x) and
-the FabGL 1.0.9 user library.
+An ESP-IDF 6.1 project for a plain ESP32 (TTGO VGA32-class board). `main/`
+holds the entry point and compiles everything under `src/`;
+`sdkconfig.defaults` holds the configuration, and `main/idf_component.yml` pins
+FabGL2, which the build downloads.
 
 See [BUILD_AND_RELEASE.md](BUILD_AND_RELEASE.md) for the full build, flash and
 release procedure.

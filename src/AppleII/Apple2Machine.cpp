@@ -72,7 +72,7 @@ void Apple2Machine::LoadRoms()
 	DEBUG_PRINTLN("Load ROMs");
 	if (RomLoader::Load(profile.systemRom, mem.rom, profile.systemRomSize) != ROM_OK)
 	{
-		// setup() only boots a model without a built-in image when its ROM
+		// Setup() only boots a model without a built-in image when its ROM
 		// is on the card, so in practice this is the ][+
 		if (profile.embeddedRom)
 		{

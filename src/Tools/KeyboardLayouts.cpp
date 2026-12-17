@@ -259,7 +259,7 @@ const KeyboardLayoutProfile* GetKeyboardLayoutProfile(uint8_t id)
 	return &profiles[id];
 }
 
-// FabGL starts on the US layout, and so does this, until setup() applies
+// FabGL starts on the US layout, and so does this, until Setup() applies
 // whatever was saved in NVS.
 static uint8_t currentLayoutId = KEYBOARD_LAYOUT_US;
 

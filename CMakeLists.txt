@@ -2,18 +2,13 @@
 #   -DBUILD_TARGET=1   app for ESP32_Bootloader (src/BuildConfig.h)
 #   -DPERF_TRACE=1     measurement build, with -DPERF_SPEED=0 for 1X
 #   -DSUP_DEBUG_DEFAULT=1   start with the menu's serial trace and keys on
-# FabGL2 is looked for next to this repository; FABGL2_DIR overrides that.
+# FabGL2 comes from the ESP component registry (main/idf_component.yml). Set
+# FABGL2_DIR to build against a clone of its repository instead.
 cmake_minimum_required(VERSION 3.22)
 
 if(DEFINED ENV{FABGL2_DIR})
-  set(FABGL2_DIR $ENV{FABGL2_DIR})
-else()
-  get_filename_component(FABGL2_DIR ${CMAKE_CURRENT_LIST_DIR}/../FabGL2 ABSOLUTE)
+  set(EXTRA_COMPONENT_DIRS $ENV{FABGL2_DIR}/components/fabgl)
 endif()
-if(NOT EXISTS ${FABGL2_DIR}/components/fabgl/CMakeLists.txt)
-  message(FATAL_ERROR "FabGL2 not found at ${FABGL2_DIR}: clone https://github.com/fdivitto/FabGL2 there or set FABGL2_DIR")
-endif()
-set(EXTRA_COMPONENT_DIRS ${FABGL2_DIR}/components/fabgl)
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 foreach(option BUILD_TARGET PERF_TRACE PERF_SPEED SUP_DEBUG_DEFAULT)

@@ -31,7 +31,7 @@
 class Bootloader
 {
 public:
-	// First thing setup() does. With otadata blank the ROM bootloader falls
+	// First thing Setup() does. With otadata blank the ROM bootloader falls
 	// back to the factory partition, i.e. ESP32_Bootloader's menu.
 	static void ReleaseOtadata()
 	{
@@ -44,7 +44,7 @@ public:
 	}
 
 	// A restart that comes back to this app instead of the menu: select
-	// the running partition again, and setup() erases otadata once more.
+	// the running partition again, and Setup() erases otadata once more.
 	static void Restart()
 	{
 #if BUILD_TARGET == BUILD_TARGET_BOOTLOADER

@@ -10,7 +10,7 @@
 #  Module : Builds the host-side Super Serial Card test
 #           (tests/host/ssc_test.cpp plus the real
 #           src/AppleII/SuperSerialCard.cpp and RomLoader.cpp)
-#           against the Arduino and SD shims, and runs it.
+#           against the host platform layer, and runs it.
 # ============================================================
 #
 # Usage:  tests/host/run-ssc-tests.sh

@@ -840,7 +840,7 @@ void Supervisor::SetupMenu()
 
 // Machine model. Switching saves the choice and the mounted disks in NVS and
 // restarts the ESP32, so memory is laid out from scratch for the new model;
-// setup() mounts the disks again.
+// Setup() mounts the disks again.
 
 static const char* machineMissing[MACHINE_COUNT];   // first missing ROM per model, NULL = bootable
 

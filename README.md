@@ -1,6 +1,12 @@
 # ESP32-VGA Apple II Emulator
 
-An Apple ][+ and Apple //e (enhanced) emulator that runs entirely on an ESP32 (LilyGO TTGO VGA32-class board), rendering to a VGA monitor via the [FabGL](https://github.com/fdivitto/FabGL) library. A PS/2 keyboard provides input, and `.dsk`, `.do`, `.po` and `.nib` floppy disk images, plus `.hdv` / `.2mg` ProDOS hard disks, are loaded from an SD card — no host computer involved.
+An Apple ][+ and Apple //e (enhanced) emulator that runs entirely on an ESP32 (LilyGO TTGO VGA32-class board), rendering to a VGA monitor via the [FabGL2](https://github.com/fdivitto/FabGL2) library. A PS/2 keyboard provides input, and `.dsk`, `.do`, `.po` and `.nib` floppy disk images, plus `.hdv` / `.2mg` ProDOS hard disks, are loaded from an SD card — no host computer involved.
+
+## What's new in 0.11.0
+
+- **New base: [FabGL2](https://github.com/fdivitto/FabGL2) and ESP-IDF 6.1** replace FabGL 1.x and the Arduino core. Everything works as before, and settings saved by 0.10.0 carry over when only the parts are flashed (see [docs/BUILD_AND_RELEASE.md](docs/BUILD_AND_RELEASE.md#2-flash-locally-to-test-before-publishing)).
+- **Faster at MAX.** The ][+ runs at about 346% of a real Apple II (was 265%) and the //e at about 359% (was 279%). *Karateka* loads in under 15 s instead of 20 s.
+- **The //e's auxiliary memory is in fast internal RAM**; it used to be in PSRAM.
 
 ## What's new in 0.10.0
 
@@ -100,12 +106,12 @@ Pixel-exact captures, read back from the ESP32's framebuffer.
 
 If you just want to run the emulator without building from source, grab the pre-built firmware and use the browser-based flasher — no toolchain, no drivers to install beyond your board's USB-serial driver.
 
-1. Download `ESP32-AppleII-v0.9.2.bin` from the [Releases](https://github.com/reyco2000/ESP32-TTGO-VGA_AppleII_Emulator/releases) page
+1. Download `ESP32-AppleII-v0.11.0.bin` from the [Releases](https://github.com/reyco2000/ESP32-TTGO-VGA_AppleII_Emulator/releases) page
 2. Connect your TTGO VGA32 board via USB
 3. Open [ESP Web Tool](https://espressif.github.io/esptool-js/) in a Chrome or Edge browser
 4. Click **Connect** and select the board's serial port
 5. Set the flash offset to `0x0000`
-6. Choose the downloaded `ESP32-AppleII-v0.9.2.bin`
+6. Choose the downloaded `ESP32-AppleII-v0.11.0.bin`
 7. Click **Program** and wait for the flash to complete
 
 Hold the **BOOT** button on the board while clicking **Connect** if the browser cannot reach the device.
@@ -120,7 +126,7 @@ Same binary, if you'd rather not use a browser:
 
 ```bash
 esptool.py --chip esp32 --port /dev/ttyUSB0 --baud 921600 \
-  write_flash 0x0 ESP32-AppleII-v0.9.2.bin
+  write_flash 0x0 ESP32-AppleII-v0.11.0.bin
 ```
 
 Depending on the board's USB-serial chip the port may enumerate as `/dev/ttyACM0` instead of `/dev/ttyUSB0`.
@@ -133,7 +139,7 @@ Each release carries two builds. Use the one that matches how you run the board:
 
 | You want | Release files | Install |
 |---|---|---|
-| Only this emulator, flashed over USB | `ESP32-AppleII-v0.9.2.bin` | at offset `0x0`, as above |
+| Only this emulator, flashed over USB | `ESP32-AppleII-v0.11.0.bin` | at offset `0x0`, as above |
 | This emulator in the ESP32_Bootloader menu | `firmware.bin` + `version.txt` | on the SD card, as below |
 
 The two are not interchangeable: `firmware.bin` is built to hand the board back to the bootloader, and the standalone image is not.
@@ -160,7 +166,7 @@ If `firmware.bin` and `version.txt` sit in the card root instead of a folder, th
 
 - **Power cycle** to get back to the bootloader menu, and pick another emulator from there.
 - **MACHINE** switches between the ][+ and the //e and restarts straight into the emulator, not the menu.
-- **ABOUT** shows `0.9.2 (SD BOOTLOADER)` in this build, so you can tell which one is running.
+- **ABOUT** shows `0.11.0 (SD BOOTLOADER)` in this build, so you can tell which one is running.
 - **Updating:** replace both files in `AppleII/` with the ones from the new release. The bootloader reflashes only when `version.txt` changes, so always copy both.
 - **Settings** (machine, keyboard layout) are kept in the board's NVS, which the bootloader shares, so they carry over between sessions. They are lost if the whole flash is erased.
 
@@ -168,15 +174,12 @@ To build `firmware.bin` and `version.txt` yourself, see [Build from source](#bui
 
 ### Build from source
 
-Built with [arduino-cli](https://arduino.github.io/arduino-cli/) — requires the `esp32:esp32` core (2.0.x, **not** 3.x) and the FabGL 1.0.9 library:
+Built with [ESP-IDF](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/get-started/) 6.1 or later. FabGL2 is downloaded from the ESP component registry by the first build:
 
 ```bash
-arduino-cli compile --fqbn "esp32:esp32:esp32:PSRAM=enabled,PartitionScheme=huge_app" .   # build
-arduino-cli upload  --fqbn "esp32:esp32:esp32:PSRAM=enabled,PartitionScheme=huge_app" -p /dev/ttyUSB0 .  # flash
-arduino-cli monitor -p /dev/ttyUSB0 -c 115200                                             # serial monitor
+idf.py build                          # build
+idf.py -p /dev/ttyUSB0 flash monitor  # flash, then serial monitor (Ctrl-] leaves it)
 ```
-
-`arduino-cli board list` shows which port the board is on.
 
 To produce a release image of your own — bootloader + partition table + boot_app0 + app merged at offset `0x0`, plus checksums:
 
@@ -192,7 +195,7 @@ tools/package-bootloader.sh      # output in build/sdcard/AppleII/
 
 It is the same source compiled with `-DBUILD_TARGET=1` (see [`src/BuildConfig.h`](src/BuildConfig.h)). The standalone build stays the default.
 
-The image is named after `FW_VERSION_STR` in [`src/Version.h`](src/Version.h) — currently `ESP32-AppleII-v0.9.2.bin`. See [docs/BUILD_AND_RELEASE.md](docs/BUILD_AND_RELEASE.md) for the full build, test and release procedure.
+The image is named after `FW_VERSION_STR` in [`src/Version.h`](src/Version.h) — currently `ESP32-AppleII-v0.11.0.bin`. See [docs/BUILD_AND_RELEASE.md](docs/BUILD_AND_RELEASE.md) for the full build, test and release procedure.
 
 The CPU cores have host-side tests that run on the build machine rather than the ESP32 (they need `g++` and `curl`, and download the test images on first run):
 
@@ -339,7 +342,7 @@ If you're planning to dig in, start with [docs/ARCHITECTURE.md](docs/ARCHITECTUR
 
 - **Reinaldo Torres / CoCo Byte Club** — ESP32 port and hardware design — reyco2000@cocobyte.club
 - Based on the original [ESP32-VGA_AppleII_Emulator](https://github.com/codesafe/ESP32-VGA_AppleII_Emulator) by [codesafe](https://github.com/codesafe) — the 6502 core, Apple II machine emulation, and VGA rendering come from that project.
-- [FabGL](https://github.com/fdivitto/FabGL) by Fabrizio Di Vittorio — VGA signal generation and PS/2 keyboard support.
+- [FabGL2](https://github.com/fdivitto/FabGL2) by Fabrizio Di Vittorio — VGA signal generation and PS/2 keyboard support.
 - [6502/65C02 functional tests](https://github.com/Klaus2m5/6502_65C02_functional_tests) by Klaus Dormann — used to check the CPU cores (downloaded at test time, not included).
 
 ## TODO

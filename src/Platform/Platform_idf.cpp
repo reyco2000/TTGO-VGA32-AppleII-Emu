@@ -11,7 +11,7 @@
  * ============================================================
 */
 
-#if defined(ESP_PLATFORM) && !defined(ARDUINO)
+#ifdef ESP_PLATFORM
 
 #include "Platform.h"
 #include <dirent.h>

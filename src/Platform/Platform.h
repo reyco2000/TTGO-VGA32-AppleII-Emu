@@ -9,10 +9,9 @@
  *  File   : Platform.h
  *  Module : What the emulator needs of the system it runs on: time,
  *           the serial console, the SD card, the speaker pin and a
- *           restart. Nothing else in src/ may call the Arduino core
- *           or an ESP-IDF driver for these. One implementation per
- *           system: Platform_*.cpp here, and tests/host/shim for
- *           the host tests.
+ *           restart. Nothing else in src/ may call an ESP-IDF driver
+ *           for these. Two implementations: Platform_idf.cpp, and
+ *           tests/host/shim/HostPlatform.h for the host tests.
  * ============================================================
 */
 

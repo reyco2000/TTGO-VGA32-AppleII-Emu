@@ -23,20 +23,14 @@
 #
 set -euo pipefail
 
-SKETCH_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$SKETCH_DIR"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
 
 # ---- per-project settings --------------------------------------------------
 MENU_NAME="AppleII"                     # SD folder name = bootloader menu entry
-NAME="ESP32-VGA_AppleII_Emulator"       # arduino-cli names its outputs after the sketch
-# Same board options as the standalone build (build-firmware.sh). The
-# partition scheme only matters for the standalone image: at runtime the app
-# sees the bootloader's partition table, and an app image runs at any 64K-
-# aligned offset, ota_0 included.
-FQBN="esp32:esp32:esp32:PSRAM=enabled,PartitionScheme=huge_app"
 # -----------------------------------------------------------------------------
 
-OUT_DIR="${OUT_DIR:-$SKETCH_DIR/build}"
+OUT_DIR="${OUT_DIR:-$ROOT/build}"
 BUILD_DIR="$OUT_DIR/bootloader"
 STAGE_DIR="$OUT_DIR/sdcard/$MENU_NAME"
 # ota_0 in the ESP32_Bootloader partition table (2816 KB); BOOTLOADER_OTA0_MAX_BYTES
@@ -44,23 +38,11 @@ OTA0_MAX_BYTES=$((0x2C0000))
 
 VERSION="${1:-${MENU_NAME}_$(git describe --tags --always --dirty 2>/dev/null || echo dev)}"
 
-command -v arduino-cli >/dev/null || { echo "error: arduino-cli not found in PATH"; exit 1; }
-
 echo "==> Building $MENU_NAME for ESP32_Bootloader (version $VERSION)"
 rm -rf "$BUILD_DIR"
-# --clean: the build cache is shared with the standalone build and keyed on the
-# sketch, not on the flags.
-# --port none: never probe a board; packaging must work with it unplugged.
-# The core has separate C and C++ hooks; set both so .c files see the define.
-arduino-cli compile --clean \
-  --fqbn "$FQBN" \
-  --port none \
-  --output-dir "$BUILD_DIR" \
-  --build-property "compiler.cpp.extra_flags=-DBUILD_TARGET=1" \
-  --build-property "compiler.c.extra_flags=-DBUILD_TARGET=1" \
-  "$SKETCH_DIR"
+"$ROOT/tools/build-dev.sh" "$BUILD_DIR" -DBUILD_TARGET=1
 
-APP_BIN="$BUILD_DIR/$NAME.ino.bin"
+APP_BIN="$BUILD_DIR/apple2.bin"
 [ -f "$APP_BIN" ] || { echo "error: app image not found: $APP_BIN"; exit 1; }
 
 # The bootloader wants the BARE app image. Every ESP32 app image starts with
