@@ -12,7 +12,6 @@
  * ============================================================
 */
 
-#include <SD.h>
 #include "RomLoader.h"
 #include "../Tools/FileSystem.h"
 
@@ -40,8 +39,8 @@ RomStatus RomLoader::Check(const char* file, int size)
 	char path[64];
 	RomPath(file, path, sizeof(path));
 
-	File f = FileSystem::Open(path);
-	if (!f || f.isDirectory())
+	plat::File f = FileSystem::Open(path);
+	if (!f)
 		return ROM_MISSING;
 	RomStatus status = ((int)f.size() == size) ? ROM_OK : ROM_BAD_SIZE;
 	f.close();
@@ -53,8 +52,8 @@ RomStatus RomLoader::Load(const char* file, BYTE* dest, int size)
 	char path[64];
 	RomPath(file, path, sizeof(path));
 
-	File f = FileSystem::Open(path);
-	if (!f || f.isDirectory())
+	plat::File f = FileSystem::Open(path);
+	if (!f)
 	{
 		LOGF("[rom] %s: missing\n", path);
 		return ROM_MISSING;

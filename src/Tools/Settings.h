@@ -8,7 +8,7 @@
  * ============================================================
  *  File   : Settings.h
  *  Module : Persistent user settings in the ESP32 NVS partition,
- *           via the Arduino Preferences library. Holds the selected
+ *           under the keys v0.10 and earlier used. Holds the selected
  *           machine model, the keyboard layout and the two mounted
  *           disk paths, so that a
  *           machine switch - which restarts the ESP32 - comes back
@@ -18,190 +18,100 @@
 
 #pragma once
 
-#include <Arduino.h>
-#include <Preferences.h>
+#include <nvs.h>
+#include <stdint.h>
+#include <string>
 
 class Settings
 {
 public:
-	// Machine model id (MachineProfile.h). Returns def when nothing has been
-	// saved yet; the caller also treats an id it does not know as def.
-	static uint8_t LoadMachine(uint8_t def)
-	{
-		Preferences p;
-		if (!p.begin(NS, true))            // read-only open fails on first boot
-			return def;
-		uint8_t id = p.getUChar("machine", def);
-		p.end();
-		return id;
-	}
+	// Every Load returns def (or "") when nothing has been saved yet, every
+	// Save returns false when NVS could not be written.
 
-	// false when NVS could not be written
-	static bool SaveMachine(uint8_t id)
-	{
-		Preferences p;
-		if (!p.begin(NS, false))
-			return false;
-		bool ok = p.putUChar("machine", id) == 1;
-		p.end();
-		return ok;
-	}
+	// Machine model id (MachineProfile.h). The caller also treats an id it
+	// does not know as def.
+	static uint8_t LoadMachine(uint8_t def) { return GetU8("machine", def); }
+	static bool SaveMachine(uint8_t id) { return SetU8("machine", id); }
 
-	// PS/2 keyboard layout id (KeyboardLayouts.h). Returns def when nothing
-	// has been saved yet.
-	static uint8_t LoadKeyboard(uint8_t def)
-	{
-		Preferences p;
-		if (!p.begin(NS, true))
-			return def;
-		uint8_t id = p.getUChar("kbd", def);
-		p.end();
-		return id;
-	}
-
-	// false when NVS could not be written
-	static bool SaveKeyboard(uint8_t id)
-	{
-		Preferences p;
-		if (!p.begin(NS, false))
-			return false;
-		bool ok = p.putUChar("kbd", id) == 1;
-		p.end();
-		return ok;
-	}
+	// PS/2 keyboard layout id (KeyboardLayouts.h)
+	static uint8_t LoadKeyboard(uint8_t def) { return GetU8("kbd", def); }
+	static bool SaveKeyboard(uint8_t id) { return SetU8("kbd", id); }
 
 	// Slot the Super Serial Card sits in: 0 = not installed, 1-7 a slot.
 	static uint8_t LoadSerial(uint8_t def)
 	{
-		Preferences p;
-		if (!p.begin(NS, true))
-			return def;
-		uint8_t slot = p.getUChar("ssc", def);
-		p.end();
+		uint8_t slot = GetU8("ssc", def);
 		return slot > 7 ? def : slot;
 	}
-
-	// false when NVS could not be written
-	static bool SaveSerial(uint8_t slot)
-	{
-		Preferences p;
-		if (!p.begin(NS, false))
-			return false;
-		bool ok = p.putUChar("ssc", slot) == 1;
-		p.end();
-		return ok;
-	}
+	static bool SaveSerial(uint8_t slot) { return SetU8("ssc", slot); }
 
 	// Whether the serial card also writes what it sends to a file on the SD
 	// card (/printer/print-NNN.txt).
-	static bool LoadPrintCapture(bool def)
-	{
-		Preferences p;
-		if (!p.begin(NS, true))
-			return def;
-		bool on = p.getBool("sscsd", def);
-		p.end();
-		return on;
-	}
-
-	// false when NVS could not be written
-	static bool SavePrintCapture(bool on)
-	{
-		Preferences p;
-		if (!p.begin(NS, false))
-			return false;
-		bool ok = p.putBool("sscsd", on) == 1;
-		p.end();
-		return ok;
-	}
-
-	// Mounted disk image path for drive 0 or 1, "" when the drive is empty.
-	static String LoadDisk(int drive)
-	{
-		Preferences p;
-		if (!p.begin(NS, true))
-			return String();
-		String path = p.getString(DiskKey(drive), "");
-		p.end();
-		return path;
-	}
-
-	static bool SaveDisk(int drive, const char* path)
-	{
-		Preferences p;
-		if (!p.begin(NS, false))
-			return false;
-		p.putString(DiskKey(drive), path ? path : "");
-		p.end();
-		return true;
-	}
+	static bool LoadPrintCapture(bool def) { return GetU8("sscsd", def) != 0; }
+	static bool SavePrintCapture(bool on) { return SetU8("sscsd", on); }
 
 	// Emulation speed, a FramePacer::Speed: 0 = 1X, 1 = MAX.
 	static uint8_t LoadSpeed(uint8_t def)
 	{
-		Preferences p;
-		if (!p.begin(NS, true))
-			return def;
-		uint8_t s = p.getUChar("speed", def);
-		p.end();
+		uint8_t s = GetU8("speed", def);
 		return s > 1 ? def : s;
 	}
-
-	// false when NVS could not be written
-	static bool SaveSpeed(uint8_t s)
-	{
-		Preferences p;
-		if (!p.begin(NS, false))
-			return false;
-		bool ok = p.putUChar("speed", s) == 1;
-		p.end();
-		return ok;
-	}
+	static bool SaveSpeed(uint8_t s) { return SetU8("speed", s); }
 
 	// Menu trace on the serial port, and terminal keys for the menu from it.
-	static bool LoadDebug(bool def)
-	{
-		Preferences p;
-		if (!p.begin(NS, true))
-			return def;
-		bool on = p.getBool("debug", def);
-		p.end();
-		return on;
-	}
+	static bool LoadDebug(bool def) { return GetU8("debug", def) != 0; }
+	static bool SaveDebug(bool on) { return SetU8("debug", on); }
 
-	// false when NVS could not be written
-	static bool SaveDebug(bool on)
-	{
-		Preferences p;
-		if (!p.begin(NS, false))
-			return false;
-		bool ok = p.putBool("debug", on) == 1;
-		p.end();
-		return ok;
-	}
+	// Mounted disk image path for drive 0 or 1, "" when the drive is empty.
+	static std::string LoadDisk(int drive) { return GetStr(DiskKey(drive)); }
+	static bool SaveDisk(int drive, const char* path) { return SetStr(DiskKey(drive), path); }
 
 	// Hard disk image in slot 7, "" when none: saved across a machine switch
-	static String LoadHardDisk()
-	{
-		Preferences p;
-		if (!p.begin(NS, true))
-			return String();
-		String path = p.getString("hd", "");
-		p.end();
-		return path;
-	}
-
-	static bool SaveHardDisk(const char* path)
-	{
-		Preferences p;
-		if (!p.begin(NS, false))
-			return false;
-		p.putString("hd", path ? path : "");
-		p.end();
-		return true;
-	}
+	static std::string LoadHardDisk() { return GetStr("hd"); }
+	static bool SaveHardDisk(const char* path) { return SetStr("hd", path); }
 
 private:
-	static constexpr const char* NS = "apple2";
 	static const char* DiskKey(int drive) { return drive == 0 ? "d1" : "d2"; }
+
+	// The namespace, open for as long as this is in scope. Opening it
+	// read-only fails until something has been saved.
+	struct Store
+	{
+		nvs_handle_t h;
+		bool ok;
+		explicit Store(nvs_open_mode_t mode) { ok = nvs_open("apple2", mode, &h) == ESP_OK; }
+		~Store() { if (ok) nvs_close(h); }
+	};
+
+	static uint8_t GetU8(const char* key, uint8_t def)
+	{
+		Store s(NVS_READONLY);
+		uint8_t v;
+		return s.ok && nvs_get_u8(s.h, key, &v) == ESP_OK ? v : def;
+	}
+
+	static bool SetU8(const char* key, uint8_t v)
+	{
+		Store s(NVS_READWRITE);
+		return s.ok && nvs_set_u8(s.h, key, v) == ESP_OK && nvs_commit(s.h) == ESP_OK;
+	}
+
+	static std::string GetStr(const char* key)
+	{
+		Store s(NVS_READONLY);
+		size_t len = 0;                  // with the terminating zero
+		if (!s.ok || nvs_get_str(s.h, key, NULL, &len) != ESP_OK || len < 2)
+			return std::string();
+		std::string v(len, '\0');
+		if (nvs_get_str(s.h, key, &v[0], &len) != ESP_OK)
+			return std::string();
+		v.resize(len - 1);
+		return v;
+	}
+
+	static bool SetStr(const char* key, const char* v)
+	{
+		Store s(NVS_READWRITE);
+		return s.ok && nvs_set_str(s.h, key, v ? v : "") == ESP_OK && nvs_commit(s.h) == ESP_OK;
+	}
 };

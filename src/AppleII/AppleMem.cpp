@@ -18,6 +18,7 @@
 
 #include "AppleMem.h"
 #include "../Tools/Log.h"
+#include <esp_attr.h>
 #include <esp_heap_caps.h>
 
 // Writes to ROM land here and are never read back. A sink rather than a
@@ -45,21 +46,30 @@ Memory::~Memory()
 // cannot hold a 76K working set, so a PSRAM-backed address space stalls the
 // interpreter on almost every access.
 //
-// Plain malloc() is not enough: the Arduino ESP32 core builds with
+// Plain malloc() is not enough: the firmware is built with
 // CONFIG_SPIRAM_USE_MALLOC, so allocations above the always-internal threshold
 // may be served from PSRAM. Ask for MALLOC_CAP_INTERNAL explicitly.
+//
+// Some of it has to be left over: 8K for the emulation task's stack, without
+// which the CPU would share a core with the video interrupt, and room for SD
+// transfers and open files. On a IIe that is what decides where the last
+// blocks go.
+static const size_t FAST_RESERVE = 14 * 1024;
+
 static BYTE* AllocFast(const char* name, size_t size)
 {
-	BYTE* p = (BYTE*)heap_caps_malloc(size, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+	BYTE* p = NULL;
+	if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) >= size + FAST_RESERVE)
+		p = (BYTE*)heap_caps_malloc(size, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
 	if (p)
 	{
-		Serial.printf("[mem] %-4s %6u bytes @ %p (internal)\n", name, (unsigned)size, p);
+		plat::console::printf("[mem] %-4s %6u bytes @ %p (internal)\n", name, (unsigned)size, p);
 		return p;
 	}
 
 	// Not enough internal RAM left - fall back so we degrade in speed, not function.
-	p = (BYTE*)ps_malloc(size);
-	Serial.printf("[mem] %-4s %6u bytes @ %p (PSRAM FALLBACK - slow)\n", name, (unsigned)size, p);
+	p = (BYTE*)heap_caps_malloc_prefer(size, 2, MALLOC_CAP_SPIRAM, MALLOC_CAP_DEFAULT);
+	plat::console::printf("[mem] %-4s %6u bytes @ %p (PSRAM FALLBACK - slow)\n", name, (unsigned)size, p);
 	return p;
 }
 
@@ -84,8 +94,8 @@ void Memory::Create(int size, bool withIIe)
 		auxBk2 = AllocFast("ab2", BK2SIZE);
 	}
 
-	Serial.printf("[mem] internal free after alloc: %u bytes\n",
-	              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+	plat::console::printf("[mem] internal free after alloc: %u bytes\n",
+	                      (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
 
 	memset(rom, 0, romSize);          // filled by Apple2Machine::LoadRoms
 	Reset();

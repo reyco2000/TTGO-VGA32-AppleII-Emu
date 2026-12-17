@@ -130,15 +130,18 @@ void NibblizeTrack(const uint8_t* sectors, int track, SectorOrder order, uint8_t
 	Sync(p, NIB_TRACK - (int)(p - out));                      // 6384 used, rest is gap
 }
 
+// One track of sectors in transit, for mounting and for saving, which never
+// overlap. Static: 4K is too much for the emulation task's 8K stack.
+static uint8_t scratch[SECTORS][SECTOR_BYTES];
+
 void NibblizeInPlace(uint8_t* buf, SectorOrder order)
 {
-	static uint8_t scratch[TRACK_BYTES];
 	const uint8_t* image = buf + (NIB_BYTES - IMAGE_BYTES);
 	for (int t = 0; t < TRACKS; t++)
 	{
 		// the last two tracks' output overlaps their own input
-		memcpy(scratch, image + t * TRACK_BYTES, TRACK_BYTES);
-		NibblizeTrack(scratch, t, order, buf + t * NIB_TRACK);
+		memcpy(scratch[0], image + t * TRACK_BYTES, TRACK_BYTES);
+		NibblizeTrack(scratch[0], t, order, buf + t * NIB_TRACK);
 	}
 }
 
@@ -219,12 +222,10 @@ int DenibblizeTrack(const uint8_t* nib, int track, uint8_t sectors[SECTORS][SECT
 
 bool DenibblizeTrackToImage(const uint8_t* nib, int track, SectorOrder order, uint8_t* out)
 {
-	// static: 4K is too much for the emulation task's 8K stack
-	static uint8_t sectors[SECTORS][SECTOR_BYTES];
-	if (DenibblizeTrack(nib, track, sectors) != 0xFFFF)
+	if (DenibblizeTrack(nib, track, scratch) != 0xFFFF)
 		return false;
 	for (int p = 0; p < SECTORS; p++)
-		memcpy(out + LogicalSector(p, order) * SECTOR_BYTES, sectors[p], SECTOR_BYTES);
+		memcpy(out + LogicalSector(p, order) * SECTOR_BYTES, scratch[p], SECTOR_BYTES);
 	return true;
 }
 

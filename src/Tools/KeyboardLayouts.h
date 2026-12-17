@@ -63,7 +63,7 @@ const KeyboardLayoutProfile* GetKeyboardLayoutProfile(uint8_t id);
 uint8_t CurrentKeyboardLayoutId();
 void    SetCurrentKeyboardLayoutId(uint8_t id);
 
-#ifdef ARDUINO
+#ifdef ESP_PLATFORM
 // Firmware only: the host layout test compiles these tables without the
 // rest of FabGL, where fabgl::Keyboard does not exist. Applies at once -
 // FabGL translates each key as it arrives - so no restart is needed.

@@ -20,7 +20,7 @@
 
 #pragma once
 
-#include <Arduino.h>
+#include "../Platform/Platform.h"
 #include "../BuildConfig.h"
 
 #if BUILD_TARGET == BUILD_TARGET_BOOTLOADER
@@ -31,7 +31,7 @@
 class Bootloader
 {
 public:
-	// First thing setup() does. With otadata blank the ROM bootloader falls
+	// First thing Setup() does. With otadata blank the ROM bootloader falls
 	// back to the factory partition, i.e. ESP32_Bootloader's menu.
 	static void ReleaseOtadata()
 	{
@@ -43,8 +43,8 @@ public:
 #endif
 	}
 
-	// ESP.restart() that comes back to this app instead of the menu: select
-	// the running partition again, and setup() erases otadata once more.
+	// A restart that comes back to this app instead of the menu: select
+	// the running partition again, and Setup() erases otadata once more.
 	static void Restart()
 	{
 #if BUILD_TARGET == BUILD_TARGET_BOOTLOADER
@@ -54,11 +54,11 @@ public:
 		{
 			esp_err_t err = esp_ota_set_boot_partition(running);
 			if (err != ESP_OK)
-				Serial.printf("[boot] cannot reselect %s (%d): restarting into the menu\n",
+				plat::console::printf("[boot] cannot reselect %s (%d): restarting into the menu\n",
 				              running->label, (int)err);
 		}
 #endif
-		ESP.restart();
+		plat::restart();
 	}
 
 	static const char* TargetName()

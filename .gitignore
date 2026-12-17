@@ -12,3 +12,6 @@ lib/
 include/
 tests/host/.cache/
 tests/host/build/
+/sdkconfig
+/sdkconfig.old
+/managed_components/

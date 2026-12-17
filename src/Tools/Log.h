@@ -7,9 +7,8 @@
  *   MIT License
  * ============================================================
  *  File   : Log.h
- *  Module : Serial debug logging macros (DEBUG_PRINT /
- *           DEBUG_PRINTLN), compiled out when debug output is
- *           disabled. Third-party file: originally by bitluni,
+ *  Module : Serial debug logging macros (LOGF, LOGLN,
+ *           DEBUG_PRINTLN). Third-party file: originally by bitluni,
  *           licensed CC BY-SA 4.0 (see the notice below) - not
  *           MIT.
  * ============================================================
@@ -27,7 +26,7 @@
 		http://bitluni.net
 */
 #pragma once
-#include "Arduino.h"
+#include "../Platform/Platform.h"
 
 
 // The Super Serial Card sends the Apple's data out of the same USB UART
@@ -41,18 +40,8 @@ struct Log
 };
 
 // Log lines printed while the machine is running go through these, so that
-// muting reaches them. Boot-time messages may use Serial directly.
-#define LOGF(...)   do { if (Log::On()) Serial.printf(__VA_ARGS__); } while (0)
-#define LOGLN(a)    do { if (Log::On()) Serial.println(a); } while (0)
+// muting reaches them. Boot-time messages may use plat::console directly.
+#define LOGF(...)   do { if (Log::On()) plat::console::printf(__VA_ARGS__); } while (0)
+#define LOGLN(a)    do { if (Log::On()) plat::console::println(a); } while (0)
 
 #define DEBUG_PRINTLN(a) LOGLN(a)
-#define DEBUG_PRINT(a) do { if (Log::On()) Serial.print(a); } while (0)
-#define DEBUG_PRINTLNF(a, f) do { if (Log::On()) Serial.println(a, f); } while (0)
-#define DEBUG_PRINTF(a, f) do { if (Log::On()) Serial.print(a, f); } while (0)
-/*
-#define DEBUG_PRINTLN(a) ;
-#define DEBUG_PRINT(a) ;
-#define DEBUG_PRINTLNF(a, f) ;
-#define DEBUG_PRINTF(a, f) ;
-*/
-#define ERROR(a) {Serial.println((a)); delay(3000); throw 0;};

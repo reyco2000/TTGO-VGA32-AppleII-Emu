@@ -45,7 +45,7 @@ public:
 	Apple2Device device;
 
 	// Why the model saved in NVS could not be booted, "" when it was.
-	// Set by setup(), shown by the supervisor.
+	// Set by Setup(), shown by the supervisor.
 	const char* bootNote;
 	// the hard disk card's window on memory
 	MemoryBus bus;

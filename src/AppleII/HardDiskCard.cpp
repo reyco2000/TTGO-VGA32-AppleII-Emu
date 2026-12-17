@@ -13,6 +13,7 @@
 
 #include "HardDiskCard.h"
 #include "DskImage.h"
+#include <utility>
 
 static const int DRIVER = 0x40;      // driver entry, $Cn40
 
@@ -140,8 +141,7 @@ BYTE HardDiskCard::Execute()
 		block[i] = bus->Read((WORD)(buf + i));
 	if (!file.seek(pos) || file.write(block, BLOCK_BYTES) != (size_t)BLOCK_BYTES)
 		return ERR_IO;
-	file.flush();                                          // a power cut keeps the block
-	return ERR_NONE;
+	return file.flush() ? ERR_NONE : ERR_IO;               // a power cut keeps the block
 }
 
 static uint32_t Le32(const BYTE* p)
@@ -156,7 +156,7 @@ bool HardDiskCard::IsHardDiskImage(const char* path)
 		return true;
 	if (type != DskImage::IMAGE_PRODOS)
 		return false;
-	File f = FileSystem::Open(path);
+	plat::File f = FileSystem::Open(path);
 	if (!f)
 		return false;
 	bool big = f.size() != (size_t)DskImage::IMAGE_BYTES;
@@ -170,7 +170,7 @@ bool HardDiskCard::Mount(const char* path)
 
 	// writable if the card lets us, read-only otherwise
 	bool ro = false;
-	File f = SD.open(path, "r+");
+	plat::File f = plat::storage::open(path, "r+");
 	if (!f)
 	{
 		f = FileSystem::Open(path);
@@ -212,7 +212,7 @@ bool HardDiskCard::Mount(const char* path)
 		return false;
 	}
 
-	file = f;
+	file = std::move(f);
 	dataOffset = offset;
 	uint32_t n = length / BLOCK_BYTES;
 	blocks = (uint16_t)(n > (uint32_t)MAX_BLOCKS ? MAX_BLOCKS : n);

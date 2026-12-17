@@ -1,0 +1,4 @@
+dependencies:
+  idf: ">=6.1"
+  # exactly this version: dependencies.lock pins its contents
+  fdivitto/fabgl: "2.1.0"

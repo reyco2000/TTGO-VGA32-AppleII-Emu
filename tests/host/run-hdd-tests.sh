@@ -9,7 +9,7 @@
 #  File   : run-hdd-tests.sh
 #  Module : Builds and runs the host-side hard disk card test
 #           (tests/host/hdd_test.cpp plus the real HardDiskCard.cpp
-#           and DskImage.cpp) against the Arduino/SD shims.
+#           and DskImage.cpp) against the host platform layer.
 # ============================================================
 #
 # Usage:  tests/host/run-hdd-tests.sh

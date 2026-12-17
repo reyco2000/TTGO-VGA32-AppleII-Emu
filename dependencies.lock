@@ -1,0 +1,24 @@
+dependencies:
+  fdivitto/fabgl:
+    component_hash: e5568f473a434e46d0b4837a6eb0f478e7253dc897a8bc85839b0f9316706c05
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=6.1'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    targets:
+    - esp32
+    - esp32s3
+    version: 2.1.0
+  idf:
+    source:
+      type: idf
+    version: 6.1.1
+direct_dependencies:
+- fdivitto/fabgl
+- idf
+manifest_hash: 5dea08bdf3a80fa7a1ba1e52a9a777bdaff87a94054e4a706eee3b7ea37b285b
+target: esp32
+version: 3.0.0

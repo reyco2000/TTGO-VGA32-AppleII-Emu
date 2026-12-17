@@ -7,25 +7,23 @@
 #   MIT License
 # ============================================================
 #  File   : build-dev.sh
-#  Module : Development build into a scratch directory, optionally
-#           with extra preprocessor defines (e.g. -DPERF_TRACE=1).
-#           Release builds use tools/build-firmware.sh instead.
+#  Module : Development build into a folder of its own, so several
+#           variants can sit side by side. Not for releases.
 # ============================================================
 #
 # Usage:  tools/build-dev.sh <out dir> [-DNAME=VALUE ...]
+#   the options are listed at the top of CMakeLists.txt, e.g.
+#   tools/build-dev.sh build/perf -DPERF_TRACE=1
 #
 set -euo pipefail
 
 OUT="${1:?usage: tools/build-dev.sh <out dir> [-DNAME=VALUE ...]}"
 shift
-SKETCH_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-FQBN="esp32:esp32:esp32:PSRAM=enabled,PartitionScheme=huge_app"
-
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 mkdir -p "$OUT"
-if [ $# -gt 0 ]; then
-  arduino-cli compile --clean --fqbn "$FQBN" \
-    --build-property "compiler.cpp.extra_flags=$*" \
-    --output-dir "$OUT" "$SKETCH_DIR"
-else
-  arduino-cli compile --clean --fqbn "$FQBN" --output-dir "$OUT" "$SKETCH_DIR"
-fi
+OUT="$(cd "$OUT" && pwd)"
+. "$ROOT/tools/idf-env.sh"
+
+# sdkconfig goes into the build folder too: always sdkconfig.defaults, never
+# what some earlier menuconfig left in the repository
+idf.py -C "$ROOT" -B "$OUT" -DSDKCONFIG="$OUT/sdkconfig" "$@" build

@@ -72,15 +72,15 @@ void Apple2Machine::LoadRoms()
 	DEBUG_PRINTLN("Load ROMs");
 	if (RomLoader::Load(profile.systemRom, mem.rom, profile.systemRomSize) != ROM_OK)
 	{
-		// setup() only boots a model without a built-in image when its ROM
+		// Setup() only boots a model without a built-in image when its ROM
 		// is on the card, so in practice this is the ][+
 		if (profile.embeddedRom)
 		{
-			Serial.printf("[rom] using the built-in %s ROM\n", profile.name);
+			plat::console::printf("[rom] using the built-in %s ROM\n", profile.name);
 			memcpy(mem.rom, appleIIrom, ROMSIZE);
 		}
 		else
-			Serial.printf("[rom] no system ROM for %s\n", profile.name);
+			plat::console::printf("[rom] no system ROM for %s\n", profile.name);
 	}
 
 	if (RomLoader::Load(DISKII_ROM, device.disk6.rom, SL6SIZE) != ROM_OK)
@@ -89,7 +89,7 @@ void Apple2Machine::LoadRoms()
 	// IIe character generator: the first 2K of the video ROM is the set used
 	if (profile.charRom)
 	{
-		BYTE* buf = (BYTE*)ps_malloc(profile.charRomSize);
+		BYTE* buf = (BYTE*)malloc(profile.charRomSize);
 		if (buf && RomLoader::Load(profile.charRom, buf, profile.charRomSize) == ROM_OK)
 			device.video.LoadCharRom(buf);
 		free(buf);

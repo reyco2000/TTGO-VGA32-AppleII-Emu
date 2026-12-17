@@ -38,7 +38,7 @@ using namespace fabgl;
 //    AE04  4 $ ~       AE11  ' ? \      AB09  . :
 //    AE06  6 & ~(not)  AE12  inverted ? !   AB10  - _
 //    AD11  dead acute / diaeresis        AD12  + * ~
-//    LSGT (right of left Shift)  < > \
+//    LSGT (right of left Shift)  < > \ (backslash)
 //
 const KeyboardLayout LatinAmericanLayout {
 	// name
@@ -259,7 +259,7 @@ const KeyboardLayoutProfile* GetKeyboardLayoutProfile(uint8_t id)
 	return &profiles[id];
 }
 
-// FabGL starts on the US layout, and so does this, until setup() applies
+// FabGL starts on the US layout, and so does this, until Setup() applies
 // whatever was saved in NVS.
 static uint8_t currentLayoutId = KEYBOARD_LAYOUT_US;
 

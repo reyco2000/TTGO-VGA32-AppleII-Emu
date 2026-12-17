@@ -23,13 +23,9 @@
 */
 
 #include <stdio.h>
-#include <memory.h>
-#include <Arduino.h>
-#include <SD.h>
-
-#ifndef ps_malloc
-#define ps_malloc(size) malloc(size)
-#endif
+#include <stdlib.h>
+#include <string.h>
+#include "../Platform/Platform.h"
 
 #define SBYTE		signed char
 #define BYTE		unsigned char

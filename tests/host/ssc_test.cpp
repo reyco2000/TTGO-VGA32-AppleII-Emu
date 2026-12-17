@@ -124,6 +124,31 @@ static void TestStatusAndData()
 	expect(HostSerialTx() == "HI", "written bytes go out of the UART");
 }
 
+// Anything but text has to get through unchanged too: no byte may be taken
+// for a newline or an end of string on the way.
+static void TestBinary()
+{
+	Reset();
+	SuperSerialCard card;
+	card.Configure(2, false, false);
+	const std::string bytes("\x00\x0A\x0D\x0D\x0A\x11\x13\x1A\x7F\x80\xFF", 11);
+
+	for (char c : bytes)
+		Write(card, R_DATA, (BYTE)c);
+	expect(HostSerialTx() == bytes, "binary bytes go out exactly as written");
+
+	for (char c : bytes)
+		HostSerialRx().push_back((BYTE)c);
+	std::string got;
+	for (size_t i = 0; i < bytes.size(); i++)
+	{
+		card.Poll();
+		expect((Read(card, R_STATUS) & ST_RX_FULL) != 0, "RDRF set for a binary byte");
+		got.push_back((char)Read(card, R_DATA));
+	}
+	expect(got == bytes, "binary bytes come in exactly as sent");
+}
+
 // Command and control are plain read/write registers; a write to the status
 // register is the 6551's programmed reset.
 static void TestCommandControl()
@@ -217,6 +242,7 @@ int main()
 	printf("Super Serial Card\n");
 	TestDipSwitches();
 	TestStatusAndData();
+	TestBinary();
 	TestCommandControl();
 	TestPrinterCapture();
 	TestNoFirmware();

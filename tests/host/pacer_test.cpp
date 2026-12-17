@@ -18,6 +18,7 @@
 #include <string>
 
 #include "FramePacer.h"
+#include "SpeakerClock.h"
 
 static int failures = 0;
 static int checks = 0;
@@ -160,6 +161,64 @@ static void TestLongPause()
 	expect(ds.render, "long pause, disk busy: next step drawn");
 }
 
+// A steady tone, flipped every 508 cycles by a CPU that emulates each frame
+// in a burst at 3.4 times real speed and overshoots the end of it by a few
+// cycles. The flips must come out evenly, frame boundaries included, and
+// never be due before the emulation gets to them.
+static void TestSpeakerTone()
+{
+	FramePacer p;
+	SpeakerClock clock;
+	uint32_t now = 0xFFFF0000u;              // the clock wraps during the test
+	long long tick = 12345, nextFlip = tick;
+	uint32_t last = 0;
+	bool first = true, even = true, ahead = true, timed = true;
+	for (int frame = 0; frame < 120; frame++)
+	{
+		p.Begin(now, false);
+		clock.BeginFrame(p.Paced(), p.FrameStart(), tick);
+		long long begin = tick, end = tick + FramePacer::CYCLES_PER_FRAME + frame % 6;
+		for (; nextFlip < end; nextFlip += 508)
+		{
+			uint32_t due = 0, at = now + (uint32_t)((nextFlip - begin) * 10 / 34);
+			timed = clock.DueAt(nextFlip, due) && timed;
+			if ((int32_t)(due - at) < 0)
+				ahead = false;
+			int32_t step = (int32_t)(due - last);
+			if (!first && (step < 490 || step > 503))     // 496.7 us
+				even = false;
+			last = due;
+			first = false;
+		}
+		tick = end;
+		now += (frame % 30 == 7) ? 19000 : 11000;         // now and then a slow drawing
+		now += p.End(now);
+	}
+	expect(timed, "speaker: flips of a paced frame have a time");
+	expect(even, "speaker: a tone is even across frames, late ones too");
+	expect(ahead, "speaker: no flip is due before it is emulated");
+}
+
+static void TestSpeakerUnpaced()
+{
+	FramePacer p;
+	SpeakerClock clock;
+	uint32_t due;
+	expect(!clock.DueAt(100, due), "speaker: at once before the first frame");
+	p.Begin(1000, true);
+	clock.BeginFrame(p.Paced(), p.FrameStart(), 0);
+	expect(!clock.DueAt(100, due), "speaker: at once while the disk runs flat out");
+	p.SetSpeed(FramePacer::SPEED_MAX);
+	p.Begin(20000, false);
+	clock.BeginFrame(p.Paced(), p.FrameStart(), 0);
+	expect(!clock.DueAt(100, due), "speaker: at once on MAX");
+	p.SetSpeed(FramePacer::SPEED_1X);
+	p.Begin(40000, false);
+	clock.BeginFrame(p.Paced(), p.FrameStart(), 5000);
+	expect(clock.DueAt(5000, due) && due == 40000 + SpeakerClock::LATENCY_US, "speaker: timed again on 1X");
+	expect(!clock.DueAt(7, due), "speaker: at once after a CPU reset inside the frame");
+}
+
 int main()
 {
 	TestLabels();
@@ -170,6 +229,8 @@ int main()
 	TestClockWrap();
 	TestSpeedChangeRestarts();
 	TestLongPause();
+	TestSpeakerTone();
+	TestSpeakerUnpaced();
 
 	if (failures)
 	{

@@ -73,7 +73,7 @@ bool SuperSerialCard::Install()
 	if (rom)
 		return true;
 
-	BYTE* buf = (BYTE*)ps_malloc(SSC_ROM_SIZE);
+	BYTE* buf = (BYTE*)malloc(SSC_ROM_SIZE);
 	if (!buf)
 	{
 		LOGLN("[ssc] no memory for the firmware ROM");
@@ -193,7 +193,7 @@ BYTE SuperSerialCard::Status()
 
 void SuperSerialCard::Transmit(BYTE value)
 {
-	Serial.write(value);
+	plat::console::writeRaw(value);
 	if (captureToSd)
 		CaptureByte(value);
 }
@@ -203,7 +203,7 @@ void SuperSerialCard::Transmit(BYTE value)
 void SuperSerialCard::CaptureByte(BYTE value)
 {
 	captureBuf[captureLen++] = value & 0x7F;
-	lastWriteMs = millis();
+	lastWriteMs = plat::millis();
 	if (captureLen == CAPTURE_BUF)
 		FlushCapture();
 }
@@ -212,7 +212,7 @@ void SuperSerialCard::Poll()
 {
 	if (!rxFull)
 	{
-		int c = Serial.read();
+		int c = plat::console::read();
 		if (c >= 0)
 		{
 			rxByte = (BYTE)c;
@@ -222,7 +222,7 @@ void SuperSerialCard::Poll()
 
 	// a listing that has stopped coming should not sit in RAM until the next
 	// one fills the buffer
-	if (captureLen && millis() - lastWriteMs > SSC_FLUSH_MS)
+	if (captureLen && plat::millis() - lastWriteMs > SSC_FLUSH_MS)
 		FlushCapture();
 }
 
@@ -233,14 +233,14 @@ bool SuperSerialCard::OpenCaptureFile()
 	if (capturePath[0])
 		return true;
 
-	if (!SD.exists(SSC_PRINT_DIR))
-		SD.mkdir(SSC_PRINT_DIR);
+	if (!plat::storage::exists(SSC_PRINT_DIR))
+		plat::storage::mkdir(SSC_PRINT_DIR);
 
 	for (int i = 0; i < 1000; i++)
 	{
 		char path[32];
 		snprintf(path, sizeof(path), "%s/print-%03d.txt", SSC_PRINT_DIR, i);
-		if (!SD.exists(path))
+		if (!plat::storage::exists(path))
 		{
 			strcpy(capturePath, path);
 			LOGF("[ssc] capturing to %s\n", capturePath);
@@ -261,7 +261,7 @@ void SuperSerialCard::FlushCapture()
 	if (!captureToSd || !OpenCaptureFile())
 		return;
 
-	File f = SD.open(capturePath, FILE_APPEND);
+	plat::File f = plat::storage::open(capturePath, "a");
 	if (!f)
 	{
 		LOGF("[ssc] cannot write %s\n", capturePath);

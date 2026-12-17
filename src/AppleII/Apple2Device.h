@@ -24,6 +24,7 @@
 #include "HardDiskCard.h"
 #include "Joystick.h"
 #include "FramePacer.h"
+#include "SpeakerClock.h"
 #include "../Tools/Log.h"
 
 class CPU;	// 6502 cpu
@@ -142,6 +143,7 @@ public:
 
 	BYTE SoftSwitch(Memory* mem, WORD address, BYTE value, bool WRT);
 	void PlaySound();
+	SpeakerClock speakerClock;   // set for each frame by RunFrame()
 	void Render(Memory& mem, int frame, VGA* vga) { video.Render(mem, *this, frame, vga); }
 
 	void UpdateInput();

@@ -6,34 +6,31 @@
  *   Based on codesafe/ESP32-VGA_AppleII_Emulator , co-developed with Claude Code
  *   MIT License
  * ============================================================
- *  File   : ESP32-VGA_AppleII_Emulator.ino
- *  Module : Arduino sketch entry point. setup() brings up PSRAM,
- *           the SD card, FabGL's VGA DisplayController and the
- *           PS/2 keyboard and mouse (the joystick), then
- *           constructs Apple2Machine, VGA and
- *           Supervisor. The emulation task runs 6502 cycles as
- *           FramePacer schedules them (60.05 Hz at 1X), renders
- *           and presents.
+ *  File   : main.cpp
+ *  Module : Entry point. app_main() brings up the SD card, FabGL2's
+ *           VGA DisplayController and the PS/2 keyboard and mouse,
+ *           creates the machine and hands it to a task of its own,
+ *           which emulates, renders and measures frames.
  * ============================================================
 */
 
-#include <Arduino.h>
-#include <SPI.h>
-#include <SD.h>
 #include "fabgl.h"
-#include "src/AppleII/Apple2Machine.h"
-#include "src/AppleII/RomLoader.h"
-#include "src/Tools/Settings.h"
-#include "src/Tools/KeyboardLayouts.h"
-#include "src/VGA/VGA.h"
-#include "src/Tools/Log.h"
-#include "src/Supervisor/Supervisor.h"
-#include "src/Supervisor/SupervisorUI.h"
-#include "src/Tools/Bootloader.h"
-#include "src/BuildConfig.h"
-#include "src/Version.h"
-#include "src/AppleII/FramePacer.h"
+#include "../src/AppleII/Apple2Machine.h"
+#include "../src/AppleII/RomLoader.h"
+#include "../src/Tools/Settings.h"
+#include "../src/Tools/KeyboardLayouts.h"
+#include "../src/VGA/VGA.h"
+#include "../src/Tools/Log.h"
+#include "../src/Supervisor/Supervisor.h"
+#include "../src/Supervisor/SupervisorUI.h"
+#include "../src/Tools/Bootloader.h"
+#include "../src/BuildConfig.h"
+#include "../src/Version.h"
+#include "../src/AppleII/FramePacer.h"
+#include "../src/Platform/Platform.h"
+#include <esp_heap_caps.h>
 #include <esp_timer.h>
+#include <string>
 
 // Global pointer to keyboard for Apple2Device to read from
 fabgl::Keyboard *keyboard_ptr = nullptr;
@@ -48,87 +45,36 @@ Apple2Machine *machine;
 Supervisor *supervisor;
 static FramePacer pacer;
 
-void listDir(fs::FS &fs, const char * dirname, uint8_t levels)
+static void ListDir(const char* path)
 {
-    Serial.printf("Listing directory: %s\r\n", dirname);
-
-    File root = fs.open(dirname);
-    if(!root){
-        Serial.println("- failed to open directory");
+    plat::console::printf("Listing directory: %s\n", path);
+    plat::Dir dir = plat::storage::openDir(path);
+    if (!dir)
+    {
+        plat::console::println("- failed to open directory");
         return;
     }
-    if(!root.isDirectory()){
-        Serial.println(" - not a directory");
-        return;
-    }
-
-    File file = root.openNextFile();
-    while(file){
-        if(file.isDirectory()){
-            Serial.print("  DIR : ");
-            Serial.println(file.name());
-            if(levels){
-                listDir(fs, file.path(), levels - 1);
-            }
-        } else {
-            Serial.print("  FILE: ");
-            Serial.print(file.name());
-            Serial.print("\tSIZE: ");
-            Serial.println(file.size());
-        }
-        file = root.openNextFile();
-    }
+    plat::DirEntry e;
+    while (dir.next(e))
+        plat::console::printf("  %s %s\n", e.isDir ? "DIR :" : "FILE:", e.name);
 }
 
 static void EmulationTask(void*);
 // set when there was no internal RAM for EmulationTask's stack
-static bool emulationInLoop = false;
+static bool emulationInMain = false;
 
-void setup()
+static void Setup()
 {
     // ESP32_Bootloader builds: hand the next power-up back to its menu. First,
     // before anything else can fail or hang. A no-op in the standalone build.
     Bootloader::ReleaseOtadata();
 
-    // A bigger receive buffer than the default 256 bytes: the Super Serial
-    // Card takes one byte per frame out of it, so a burst typed or pasted at
-    // the other end has to wait here.
-    Serial.setRxBufferSize(1024);
-    Serial.begin(115200);
-    Serial.printf("\nESP32-AppleII v%s (%s build)\n", FW_VERSION_STR, Bootloader::TargetName());
-    
-    // Audio pin. GPIO 26 belongs to the mouse port (PS/2 clock).
-    pinMode(25, OUTPUT);
-    // LilyGO TTGO VGA32 v1.4 PSRAM detection
-    if(psramInit()) {
-        Serial.println("\nPSRAM is correctly initialized");
-        Serial.printf("PSRam Size: %d bytes\n", ESP.getPsramSize());
-    } else {
-        Serial.println("PSRAM not available");
-    }
+    plat::begin();
+    plat::console::printf("\nESP32-AppleII v%s (%s build)\n", FW_VERSION_STR, Bootloader::TargetName());
+    plat::console::printf("PSRAM: %u bytes\n", (unsigned)heap_caps_get_total_size(MALLOC_CAP_SPIRAM));
 
-    // Initialize SPI for SD Card (TTGO VGA32 V1.4 specific pinout)
-    SPI.begin(14, 2, 12, 13); // SCK, MISO, MOSI, SS/CS
-    if(!SD.begin(13, SPI, 4000000))
-    {
-        Serial.println("SD Card Mount Failed");
-        uint8_t cardType = SD.cardType();
-        Serial.printf("SD Card Type Detected: %d\n", cardType);
-        if(cardType == CARD_NONE){
-            Serial.println("No SD card attached or pins wrong.");
-        } else if(cardType == CARD_MMC){
-            Serial.println("Card Type: MMC");
-        } else if(cardType == CARD_SD){
-            Serial.println("Card Type: SDSC");
-        } else if(cardType == CARD_SDHC){
-            Serial.println("Card Type: SDHC");
-        } else {
-            Serial.println("Card Type: UNKNOWN");
-        }
-    } else {
-        Serial.println("SD Card Mount Success");
-        listDir(SD, "/", 0);
-    }
+    if (plat::storage::mount())
+        ListDir("/");
 
     // Initialize FabGL VGA controller
     DisplayController.begin();
@@ -141,16 +87,16 @@ void setup()
     DisplayController.setResolution(VGA_640x240_60Hz, 640, 200);
 
     // Print VGA timing and resolution diagnostics
-    Serial.println("\n=== FabGL Video Mode Diagnostics ===");
-    Serial.printf("Physical Screen Width: %d pixels\n", DisplayController.getScreenWidth());
-    Serial.printf("Physical Screen Height: %d pixels\n", DisplayController.getScreenHeight());
-    Serial.printf("Active Viewport Width: %d pixels\n", DisplayController.getViewPortWidth());
-    Serial.printf("Active Viewport Height: %d pixels\n", DisplayController.getViewPortHeight());
+    plat::console::println("\n=== FabGL Video Mode Diagnostics ===");
+    plat::console::printf("Physical Screen Width: %d pixels\n", DisplayController.getScreenWidth());
+    plat::console::printf("Physical Screen Height: %d pixels\n", DisplayController.getScreenHeight());
+    plat::console::printf("Active Viewport Width: %d pixels\n", DisplayController.getViewPortWidth());
+    plat::console::printf("Active Viewport Height: %d pixels\n", DisplayController.getViewPortHeight());
     auto timings = DisplayController.getResolutionTimings();
     if (timings) {
-        Serial.printf("Signal Clock Frequency: %.2f MHz\n", timings->frequency / 1000000.0);
+        plat::console::printf("Signal Clock Frequency: %.2f MHz\n", timings->frequency / 1000000.0);
     }
-    Serial.println("====================================\n");
+    plat::console::println("====================================\n");
 
 
     // Initialize FabGL PS2 controller: keyboard on port 0 (GPIO 33/32), mouse
@@ -159,7 +105,7 @@ void setup()
     PS2Controller.begin(PS2Preset::KeyboardPort0_MousePort1);
     keyboard_ptr = PS2Controller.keyboard();
     mouse_ptr = PS2Controller.mouse();
-    Serial.printf("[mouse] joystick: %s\n",
+    plat::console::printf("[mouse] joystick: %s\n",
                   mouse_ptr && mouse_ptr->isMouseAvailable() ? "present" : "absent");
 
     // Keyboard layout from NVS. FabGL starts on US, so this only has to run
@@ -167,7 +113,7 @@ void setup()
     // the boot log honest about which layout is live.
     const KeyboardLayoutProfile* kbd =
         ApplyKeyboardLayout(Settings::LoadKeyboard(KEYBOARD_LAYOUT_US), keyboard_ptr);
-    Serial.printf("[kbd] layout: %s\n", kbd->name);
+    plat::console::printf("[kbd] layout: %s\n", kbd->name);
 
     // Machine model from NVS. A model with no built-in ROM can only boot when
     // its ROMs are on the card; otherwise fall back to the ][+ and say why.
@@ -176,11 +122,11 @@ void setup()
     const char* missing = RomLoader::FirstMissing(*profile);
     if (missing)
     {
-        Serial.printf("[rom] %s needs %s/%s - booting the ][+\n", profile->name, ROM_DIR, missing);
+        plat::console::printf("[rom] %s needs %s/%s - booting the ][+\n", profile->name, ROM_DIR, missing);
         bootNote = "ROMS MISSING - BOOTED APPLE ][+";
         profile = &GetMachineProfile(MACHINE_APPLE2PLUS);
     }
-    Serial.printf("Machine: %s\n", profile->name);
+    plat::console::printf("Machine: %s\n", profile->name);
 
     // Create objects
     machine = new Apple2Machine(*profile);
@@ -214,13 +160,13 @@ void setup()
     bool remounted = false;
     for (int drive = 0; drive < 2; drive++)
     {
-        String path = Settings::LoadDisk(drive);
+        std::string path = Settings::LoadDisk(drive);
         if (path.length() == 0)
             continue;
         Settings::SaveDisk(drive, "");
         remounted |= machine->Mount(path.c_str(), drive);
     }
-    String hd = Settings::LoadHardDisk();
+    std::string hd = Settings::LoadHardDisk();
     if (hd.length() > 0)
     {
         Settings::SaveHardDisk("");
@@ -234,28 +180,26 @@ void setup()
         supervisor->Open();
 
     // VGA16Controller converts every scanline in an ISR pinned to core 1,
-    // where the Arduino loop runs; sharing that core cost the emulator about
+    // where app_main() runs; sharing that core cost the emulator about
     // a third of its speed. Core 0 has nothing else to do (no WiFi or BT),
     // so the emulator gets a task of its own there. The task never yields,
-    // so core 0's idle-task watchdog has to go. The stack is 8K, as the
-    // Arduino loop task that used to run all this had; it comes from
-    // internal RAM, of which a IIe leaves little.
-    Serial.printf("[mem] internal free %u, largest block %u\n",
+    // so sdkconfig.defaults turns core 0's idle-task watchdog off. The 8K
+    // stack comes from internal RAM, of which a IIe leaves little.
+    plat::console::printf("[mem] internal free %u, largest block %u\n",
                   (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
                   (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
-    disableCore0WDT();
     if (xTaskCreatePinnedToCore(EmulationTask, "emulation", 8192, NULL, 1, NULL, 0) != pdPASS)
     {
         // slower, sharing core 1 with the VGA interrupt, but running
-        Serial.println("[emu] no RAM for the emulation task: running in loop() on core 1");
-        emulationInLoop = true;
+        plat::console::println("[emu] no RAM for the emulation task: running in app_main() on core 1");
+        emulationInMain = true;
     }
 }
 
 int frame = 0;
 int fpscount = 0;
-unsigned long fpsMillis = 0;
-unsigned long heapCheckMillis = 0;
+uint32_t fpsMillis = 0;
+uint32_t heapCheckMillis = 0;
 
 #if PERF_TRACE
 // Measurement build (BuildConfig.h): mount Karateka 20 s after boot and log
@@ -264,25 +208,25 @@ static void PerfTrace()
 {
     static bool mounted = false;
     static bool lastMotor = false;
-    if (!mounted && millis() > 20000)
+    if (!mounted && plat::millis() > 20000)
     {
         mounted = true;
         // the card has held the image in either place
         static const char* const paths[] = { "/karateka.nib", "/AppleII/karateka.nib" };
         bool ok = false;
         for (const char* path : paths)
-            if (!ok && SD.exists(path))
+            if (!ok && plat::storage::exists(path))
                 ok = machine->Mount(path, 0);
         if (!ok)
-            listDir(SD, "/AppleII", 0);
-        Serial.printf("[perf] mount %s at %lu\n", ok ? "ok" : "FAILED", millis());
+            ListDir("/AppleII");
+        plat::console::printf("[perf] mount %s at %u\n", ok ? "ok" : "FAILED", (unsigned)plat::millis());
         machine->Reset();
     }
     bool motor = machine->device.GetDiskMotorState();
     if (motor != lastMotor)
     {
         lastMotor = motor;
-        Serial.printf("[perf] motor %s at %lu PC=%04X\n", motor ? "ON" : "off", millis(), machine->cpu.PC);
+        plat::console::printf("[perf] motor %s at %u PC=%04X\n", motor ? "ON" : "off", (unsigned)plat::millis(), machine->cpu.PC);
     }
 }
 
@@ -310,21 +254,21 @@ static bool SerialMenuKey()
     static SerialKeyDecoder decoder;
     static uint32_t lastByte = 0;
     // a sequence cut short long ago must not pair up with this byte
-    decoder.Idle(millis() - lastByte);
-    lastByte = millis();
-    while (Serial.available())
-        if (decoder.Feed((uint8_t)Serial.read()) == K_F1)
+    decoder.Idle(plat::millis() - lastByte);
+    lastByte = plat::millis();
+    while (plat::console::available())
+        if (decoder.Feed((uint8_t)plat::console::read()) == K_F1)
             return true;
     return false;
 }
 
 // One video frame: emulate (or run the supervisor), render, count FPS.
-// Runs in EmulationTask on core 0, see setup().
+// Runs in EmulationTask on core 0, see Setup().
 static void RunFrame()
 {
     bool drew = true;
     bool paced = false;
-    if (SupUI::debugOn && machine->device.SerialSlot() == 0 && Serial.available() && SerialMenuKey())
+    if (SupUI::debugOn && machine->device.SerialSlot() == 0 && plat::console::available() && SerialMenuKey())
         supervisor->Open();
     if (supervisor->Requested())
     {
@@ -334,7 +278,7 @@ static void RunFrame()
         supervisor->Run();               // returns when the menu is closed
         // a new schedule, rather than catching up on the time in the menu
         pacer.SetSpeed((FramePacer::Speed)machine->device.speedMode);
-        fpsMillis = millis();
+        fpsMillis = plat::millis();
         fpscount = 0;
         return;
     }
@@ -349,6 +293,7 @@ static void RunFrame()
         }
 
         FrameStep step = pacer.Begin((uint32_t)esp_timer_get_time(), machine->device.GetDiskMotorState());
+        machine->device.speakerClock.BeginFrame(pacer.Paced(), pacer.FrameStart(), machine->cpu.tick);
         machine->Run((long long)FramePacer::CYCLES_PER_FRAME * step.frames);
         if (machine->device.supervisorRequested)
         {
@@ -361,11 +306,11 @@ static void RunFrame()
         {
 #if PERF_TRACE
             PerfTrace();
-            uint32_t t0 = micros();
+            uint32_t t0 = plat::micros();
 #endif
             machine->Render(vga, frame);
 #if PERF_TRACE
-            uint32_t dt = micros() - t0;
+            uint32_t dt = plat::micros() - t0;
             perfRenderUs += dt;
             perfRenders++;
             if (dt > perfRenderMax)
@@ -382,18 +327,20 @@ static void RunFrame()
     if (frame++ > TARGET_FRAME)
         frame = 0;
 
-    if(millis() - heapCheckMillis > 15000)
+    if(plat::millis() - heapCheckMillis > 15000)
     {
-        heapCheckMillis = millis();
-        LOGF("Heap : %d / %d\n", ESP.getFreeHeap(), ESP.getHeapSize());
-        LOGF("PSRam : %d / %d\n", ESP.getFreePsram(), ESP.getPsramSize());
+        heapCheckMillis = plat::millis();
+        LOGF("Heap : %u / %u\n", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+             (unsigned)heap_caps_get_total_size(MALLOC_CAP_INTERNAL));
+        LOGF("PSRam : %u / %u\n", (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
+             (unsigned)heap_caps_get_total_size(MALLOC_CAP_SPIRAM));
     }
 
     // FPS counts frames actually drawn; speed is emulated cycles against a
     // real Apple II's 1.020484 MHz
     if (drew)
         fpscount++;
-    unsigned long elapsed = millis() - fpsMillis;
+    uint32_t elapsed = plat::millis() - fpsMillis;
     if (elapsed > 1000)
     {
         static long long lastTick = 0;
@@ -402,11 +349,11 @@ static void RunFrame()
         if (ticks < 0)                     // the CPU was reset
             ticks = 0;
         int percent = (int)(ticks * 100000LL / ((long long)elapsed * 1020484LL));
-        fpsMillis = millis();
+        fpsMillis = plat::millis();
         LOGF("FPS : %d speed : %d%%\n", fpscount, percent);
 #if PERF_TRACE
         if (perfRenders)
-            Serial.printf("[perf] render avg %u us max %u us\n",
+            plat::console::printf("[perf] render avg %u us max %u us\n",
                           (unsigned)(perfRenderUs / perfRenders), (unsigned)perfRenderMax);
         perfRenderUs = perfRenderMax = perfRenders = 0;
 #endif
@@ -425,13 +372,10 @@ static void EmulationTask(void*)
         RunFrame();
 }
 
-void loop()
+extern "C" void app_main()
 {
-    if (emulationInLoop)
-    {
-        RunFrame();
-        return;
-    }
-    // everything runs in EmulationTask; the Arduino loop task has no work
-    vTaskDelete(NULL);
+    Setup();
+    if (emulationInMain)
+        EmulationTask(nullptr);
+    // otherwise everything runs in EmulationTask, and this task ends here
 }

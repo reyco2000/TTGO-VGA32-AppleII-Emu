@@ -8,18 +8,13 @@ post it" requests — follow it end to end.
 
 | Requirement | Version used | Notes |
 |---|---|---|
-| [arduino-cli](https://arduino.github.io/arduino-cli/) | 1.3.1 | must be on `PATH` |
-| `esp32:esp32` core | 2.0.17 | **2.0.x only** — the 3.x core changes APIs this sketch relies on |
-| FabGL library | 1.0.9 | user library |
-| Python 3 | any | only used to run the core's bundled `esptool.py` |
+| [ESP-IDF](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/get-started/) | 6.1.1 | 6.1 or later; brings Python and `esptool` |
+| FabGL2 | 2.1.0 | downloaded by the build, pinned in `main/idf_component.yml` and `dependencies.lock` |
 | `gh` (GitHub CLI) | any | only needed for publishing a release |
 
-Install the core and library if a machine doesn't have them:
-
-```bash
-arduino-cli core install esp32:esp32@2.0.17
-arduino-cli lib install FabGL@1.0.9
-```
+The scripts find ESP-IDF through `IDF_PATH`, or the newest `~/esp/esp-idf*`.
+To build against a clone of FabGL2 instead of the pinned copy, set
+`FABGL2_DIR` to it.
 
 ## 1. Build
 
@@ -29,8 +24,8 @@ One command produces everything:
 tools/build-firmware.sh
 ```
 
-It compiles with the release FQBN, merges the four flash images into a single
-file, drops the `.elf`/`.map` build intermediates, builds the
+It builds from scratch, merges the four flash images into a single file, drops
+the build intermediates, builds the
 [ESP32_Bootloader](#esp32_bootloader-build) flavour, and writes `SHA256SUMS`.
 Output goes to `build/` (git-ignored — binaries are published as release assets,
 not committed).
@@ -48,22 +43,21 @@ For a throwaway build, override it without editing anything:
 FW_VERSION=0.3.0-rc1 tools/build-firmware.sh
 ```
 
-Artifacts in `build/` (at `FW_VERSION=0.2.0`):
+Artifacts in `build/` (at `FW_VERSION=0.11.0`):
 
 | File | Purpose |
 |---|---|
-| `ESP32-AppleII-v0.2.0.bin` | **the one to publish** — full image, flash at offset `0x0` |
-| `ESP32-AppleII-v0.2.0-app.bin` | application only, flash at `0x10000` |
-| `ESP32-VGA_AppleII_Emulator.ino.bootloader.bin` | bootloader, `0x1000` |
-| `ESP32-VGA_AppleII_Emulator.ino.partitions.bin` | partition table, `0x8000` |
-| `boot_app0.bin` | OTA selector, `0xe000` |
+| `ESP32-AppleII-v0.11.0.bin` | **the one to publish** — full image, flash at offset `0x0` |
+| `ESP32-AppleII-v0.11.0-app.bin` | application only, flash at `0x10000` |
+| `bootloader.bin` | bootloader, `0x1000` |
+| `partition-table.bin` | partition table, `0x8000` |
+| `ota_data_initial.bin` | OTA selector, `0xe000` |
 | `sdcard/AppleII/firmware.bin` | ESP32_Bootloader build — bare app image for the SD card |
 | `sdcard/AppleII/version.txt` | ESP32_Bootloader version string |
 | `SHA256SUMS` | checksums for all of the above |
 
 The two publishable images carry the version; the bootloader, partition table
-and OTA selector are version-neutral and keep the names arduino-cli and the
-esp32 core give them.
+and OTA selector are version-neutral and keep the names ESP-IDF gives them.
 
 ### ESP32_Bootloader build
 
@@ -78,16 +72,15 @@ tools/package-bootloader.sh [version]   # -> build/sdcard/AppleII/{firmware.bin,
 
 - The build target is selected by `BUILD_TARGET` in
   [`src/BuildConfig.h`](../src/BuildConfig.h). The default is standalone, and the
-  script passes `-DBUILD_TARGET=1` through **both** `compiler.c.extra_flags` and
-  `compiler.cpp.extra_flags`. No source edit is needed.
+  script passes `-DBUILD_TARGET=1` to CMake. No source edit is needed.
 - In that build [`src/Tools/Bootloader.h`](../src/Tools/Bootloader.h) erases
-  `otadata` as the first statement of `setup()`, so the next power-up goes back
+  `otadata` as the first statement of `Setup()`, so the next power-up goes back
   to the bootloader menu. The machine switch's restart first selects the running
   partition again (`esp_ota_set_boot_partition`), so it comes back into the
   emulator instead of the menu. In the standalone build both are compiled out.
-- The FQBN, including `PartitionScheme=huge_app`, is the same as the standalone
-  one. An app image carries no partition table, and runs at any 64K-aligned
-  offset. **Do not add a `partitions.csv`** to make it "match" the bootloader.
+- The configuration is the same as the standalone one. An app image carries no
+  partition table, and runs at any 64K-aligned offset. **Do not change
+  `partitions.csv`** to make it "match" the bootloader.
 - `firmware.bin` must be the bare app image. The script refuses anything that
   does not start with `0xE9` or does not fit `ota_0`.
 - `version.txt` defaults to `AppleII_<git describe --tags --always --dirty>`.
@@ -96,16 +89,14 @@ tools/package-bootloader.sh [version]   # -> build/sdcard/AppleII/{firmware.bin,
   release is tagged *before* it is built (see the checklist). A `-dirty` version
   prints a warning and must never be released.
 
-To check that the flag reached the code, the bootloader build's `setup()` must
+To check that the flag reached the code, the bootloader build's `app_main()` must
 start by calling `esp_partition_find_first` and `esp_partition_erase_range`,
 and the standalone one must not call them:
 
 ```bash
-TC=$(ls -d ~/.arduino15/packages/esp32/tools/xtensa-esp32-elf-gcc/*/bin | tail -1)
-ELF=build/bootloader/ESP32-VGA_AppleII_Emulator.ino.elf   # package-bootloader.sh alone keeps it
-addr=$($TC/xtensa-esp32-elf-nm "$ELF" | awk '$3=="_Z5setupv"{print $1}')
-$TC/xtensa-esp32-elf-objdump -d --start-address=0x$addr \
-  --stop-address=$((0x$addr + 0xc0)) "$ELF" | grep -oE "call8?\s+\S+ <[^>]+>"
+. tools/idf-env.sh
+ELF=build/bootloader/apple2.elf          # package-bootloader.sh alone keeps it
+xtensa-esp32-elf-objdump -d --disassemble=app_main "$ELF" | grep -oE "call8?\s+\S+ <[^>]+>" | head
 ```
 
 On hardware, with the bootloader flashed and `AppleII/` on the card:
@@ -123,44 +114,20 @@ On hardware, with the bootloader flashed and `AppleII/` on the card:
 If you'd rather not use the script:
 
 ```bash
-# compile (--clean: see the partition table note below)
-arduino-cli compile --clean --fqbn "esp32:esp32:esp32:PSRAM=enabled,PartitionScheme=huge_app" \
-  --output-dir ./build .
-
-# merge (paths depend on the installed core version)
-python3 ~/.arduino15/packages/esp32/tools/esptool_py/4.5.1/esptool.py \
-  --chip esp32 merge_bin -o build/ESP32-AppleII-v0.2.0.bin \
-  --flash_mode dio --flash_freq keep --flash_size 4MB \
-  0x1000  build/ESP32-VGA_AppleII_Emulator.ino.bootloader.bin \
-  0x8000  build/ESP32-VGA_AppleII_Emulator.ino.partitions.bin \
-  0xe000  ~/.arduino15/packages/esp32/hardware/esp32/2.0.17/tools/partitions/boot_app0.bin \
-  0x10000 build/ESP32-VGA_AppleII_Emulator.ino.bin
+idf.py build
+cd build && esptool --chip esp32 merge-bin -o ESP32-AppleII.bin @flash_args
 ```
 
-The FQBN options are load-bearing: `PSRAM=enabled` (FabGL needs it) and
-`PartitionScheme=huge_app` (the sketch does not fit the default 1.2 MB app
-partition scheme's headroom expectations used by this project).
-
-**There must be no `partitions.csv` in the sketch folder.** The esp32 core uses
-one instead of the `PartitionScheme` in the FQBN, and keeps a copy in the build
-cache that outlives the file — hence `--clean`. Releases up to 0.2.1 were built
-with such a table (a 928K app and no `nvs` partition, so settings could not be
-saved). From 0.3.0 the image uses the `huge_app` layout, so anyone upgrading
-from 0.2.x must flash the full merged image at `0x0`, not just the app. To check
-which table a build really produced:
-
-```bash
-python3 ~/.arduino15/packages/esp32/hardware/esp32/2.0.17/tools/gen_esp32part.py \
-  build/ESP32-VGA_AppleII_Emulator.ino.partitions.bin    # must list nvs at 0x9000
-```
+`partitions.csv` keeps the layout used since 0.3.0. Releases up to 0.2.1 had
+another one (no `nvs` partition), so anyone upgrading from 0.2.x must flash the
+full merged image at `0x0`, not just the app.
 
 ## 2. Flash locally to test before publishing
 
 ```bash
-arduino-cli board list                                   # find the port
-arduino-cli upload --fqbn "esp32:esp32:esp32:PSRAM=enabled,PartitionScheme=huge_app" \
-  -p /dev/ttyUSB0 .
-arduino-cli monitor -p /dev/ttyUSB0 -c 115200
+tools/build-dev.sh build/dev
+tools/flash-parts.sh build/dev /dev/ttyUSB0      # keeps NVS: saved settings survive
+idf.py -p /dev/ttyUSB0 monitor
 ```
 
 The port is `/dev/ttyACM0` on some boards depending on the USB-serial chip.
@@ -168,9 +135,8 @@ The port is `/dev/ttyACM0` on some boards depending on the USB-serial chip.
 To verify the merged image specifically (what users will actually flash):
 
 ```bash
-python3 ~/.arduino15/packages/esp32/tools/esptool_py/4.5.1/esptool.py \
-  --chip esp32 --port /dev/ttyUSB0 --baud 921600 \
-  write_flash 0x0 build/ESP32-AppleII-v0.2.0.bin
+esptool --chip esp32 --port /dev/ttyUSB0 --baud 921600 \
+  write-flash 0x0 build/ESP32-AppleII-v0.11.0.bin
 ```
 
 ## 3. Publish to the remote repository
@@ -183,7 +149,7 @@ rewritten. Publish them as GitHub Release assets instead.
 git push origin HEAD
 
 # tag and publish — keep the tag in step with FW_VERSION in the build script
-VERSION=v0.2.0
+VERSION=v0.11.0
 git tag -a "$VERSION" -m "Firmware $VERSION"
 git push origin "$VERSION"
 
@@ -200,7 +166,7 @@ gh release create "$VERSION" \
 To update an existing release's assets instead of making a new one:
 
 ```bash
-gh release upload v0.2.0 build/ESP32-AppleII-v0.2.0.bin --clobber
+gh release upload v0.11.0 build/ESP32-AppleII-v0.11.0.bin --clobber
 ```
 
 ## 4. Flashing instructions for end users
@@ -210,7 +176,7 @@ Worth pasting into the release notes:
 ```bash
 # esptool (pip install esptool)
 esptool.py --chip esp32 --port /dev/ttyUSB0 --baud 921600 \
-  write_flash 0x0 ESP32-AppleII-v0.2.0.bin
+  write_flash 0x0 ESP32-AppleII-v0.11.0.bin
 ```
 
 Or drop the merged `.bin` at offset `0x0` into

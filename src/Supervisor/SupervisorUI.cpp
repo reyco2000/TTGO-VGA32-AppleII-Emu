@@ -18,7 +18,6 @@
  * ============================================================
 */
 
-#include <Arduino.h>
 #include <stdarg.h>
 #include "SupervisorUI.h"
 #include "../Tools/Log.h"
@@ -122,8 +121,8 @@ static uint32_t lastByte = 0;
 // Bytes that reached the port while nobody was reading it are not keys.
 void FlushSerialKeys()
 {
-	while (Serial.available())
-		Serial.read();
+	while (plat::console::available())
+		plat::console::read();
 	decoder = SerialKeyDecoder();
 }
 
@@ -153,17 +152,17 @@ SupKey WaitKey()
 			}
 		}
 		if (!kbd)
-			delay(10);
+			plat::delayMs(10);
 		if (debugOn && serialKeys)
 		{
 			SupKey k = K_NONE;
-			while (k == K_NONE && Serial.available())
+			while (k == K_NONE && plat::console::available())
 			{
-				k = decoder.Feed((uint8_t)Serial.read());
-				lastByte = millis();
+				k = decoder.Feed((uint8_t)plat::console::read());
+				lastByte = plat::millis();
 			}
 			if (k == K_NONE)
-				k = decoder.Idle(millis() - lastByte);
+				k = decoder.Idle(plat::millis() - lastByte);
 			if (k != K_NONE)
 				return k;
 		}
