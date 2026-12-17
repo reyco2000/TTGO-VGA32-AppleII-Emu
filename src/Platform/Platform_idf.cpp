@@ -237,6 +237,10 @@ bool mount()
 	cfg.max_files = 8;
 
 	esp_err_t err = spi_bus_initialize(dev.host_id, &bus, SDSPI_DEFAULT_DMA);
+	// The board has no pull-up on this line. Without one it never reads as
+	// idle, and the driver waits out 40 ms before every command: a hard disk
+	// block took 80 ms instead of 1.6.
+	gpio_pullup_en((gpio_num_t)PIN_SD_MISO);
 	sdmmc_card_t* card = nullptr;
 	if (err == ESP_OK)
 		err = esp_vfs_fat_sdspi_mount(SD_ROOT, &host, &dev, &cfg, &card);
