@@ -47,7 +47,7 @@ Pixel-exact captures, read back from the ESP32's framebuffer.
 <td width="50%"><img src="pictures/v030-iie-80col.png" width="400" alt="Apple //e 80-column text"><br><sub>//e after <code>PR#3</code>: 80 columns, upper and lower case, and a line of MouseText.</sub></td>
 </tr>
 <tr>
-<td width="50%"><img src="pictures/supervisor-tiles-menu.png" width="400" alt="Supervisor tiled menu"><br><sub><b>F1</b> supervisor: Disks, Setup, Reset, About and Resume tiles, over the paused Apple screen.</sub></td>
+<td width="50%"><img src="pictures/supervisor-tiles-menu.png" width="400" alt="Supervisor tiled menu"><br><sub><b>F1</b> supervisor: Disks, Setup, Network, Reset, About and Resume tiles, over the paused Apple screen.</sub></td>
 <td width="50%"><img src="pictures/Setup.png" width="400" alt="Setup Menu"><br><sub><b>SETUP</b>: machine, keyboard layout, joystick keys, serial card, printer capture, speed and debug log.</sub></td>
 </tr>
 <tr>
@@ -78,7 +78,7 @@ Pixel-exact captures, read back from the ESP32's framebuffer.
 
 No toolchain needed, just Chrome or Edge:
 
-1. Download `ESP32-AppleII-v0.12.0.bin` from [Releases](https://github.com/reyco2000/TTGO-VGA32-AppleII-Emu/releases) and connect the board over USB.
+1. Download `ESP32-AppleII-v0.14.0.bin` from [Releases](https://github.com/reyco2000/TTGO-VGA32-AppleII-Emu/releases) and connect the board over USB.
 2. Open the [ESP Web Tool](https://espressif.github.io/esptool-js/), click **Connect** and pick the board's serial port.
 3. Set the offset to `0x0000`, choose the file and click **Program**.
 
@@ -153,6 +153,11 @@ If you're planning to dig in, start with [docs/ARCHITECTURE.md](docs/ARCHITECTUR
 - [6502/65C02 functional tests](https://github.com/Klaus2m5/6502_65C02_functional_tests) by Klaus Dormann — used to check the CPU cores (downloaded at test time, not included).
 
 ## What's new
+
+**In 0.14.0**
+- **WiFi and an HTTP API**: join your network from the new **Network** tile of the F1 menu, then read and write memory, type keys, mount disks and take screenshots over HTTP. See the [debug API guide](docs/DEBUG_API.md).
+- **More internal RAM**: about 54K free on a //e instead of 14K, enough for WiFi.
+- **Cleaner menu**: smaller text, and folder, floppy and hard disk icons in the disk list.
 
 **In 0.12.0**
 - **Keyboard joystick**: play with the arrow keys when there is no mouse. Turn it on in **F1 > Setup > Joystick keys**.
