@@ -148,6 +148,10 @@ public:
 	void Render(Memory& mem, int frame, VGA* vga) { video.Render(mem, *this, frame, vga); }
 
 	void UpdateInput();
+
+	// A key from the HTTP API, as if typed: into the type-ahead queue, the
+	// code the keyboard would latch (7-bit). False when the queue is full.
+	bool InjectKey(BYTE code);
 };
 
 

@@ -16,4 +16,3 @@ tests/host/build/
 /sdkconfig.old
 /managed_components/
 /data/
-main/wifi_secrets.h

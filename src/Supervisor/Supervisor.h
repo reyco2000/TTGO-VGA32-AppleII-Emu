@@ -68,6 +68,9 @@ private:
 	void MachineMenu();
 	void KeyboardMenu();
 	void SerialMenu();
+	void NetworkMenu();
+	void JoinNetwork();                  // scan, pick, password, connect
+	void RestartBoard(const char* msg);  // the drives' disks come back after it
 
 	void DiskMenu();
 	bool AtRoot() { return curPath[1] == '\0'; }

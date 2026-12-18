@@ -113,6 +113,17 @@ static void TestNames()
 	check(!t[0], "empty title");
 }
 
+static void TestAtRest()
+{
+	SerialKeyDecoder d;
+	check(d.AtRest(), "at rest at first");
+	d.Feed(0x1B);
+	check(!d.AtRest(), "inside ESC");
+	d.Feed('[');
+	check(!d.AtRest(), "inside CSI");
+	check(d.Feed('A') == K_UP && d.AtRest(), "at rest after the sequence");
+}
+
 int main()
 {
 	printf("supervisor logic\n");
@@ -120,6 +131,7 @@ int main()
 	TestList();
 	TestSerialKeys();
 	TestNames();
+	TestAtRest();
 	printf(failures ? "%d FAILED\n" : "all passed\n", failures);
 	return failures ? 1 : 0;
 }

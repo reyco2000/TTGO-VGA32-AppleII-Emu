@@ -43,6 +43,12 @@ void printf(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 void println(const char* s = "");
 // one byte exactly as given: no newline translation
 void writeRaw(uint8_t b);
+// Into the log ring only (see logCopy): a line while the Super Serial Card
+// owns the port, which the HTTP API's /api/log can still read.
+void ringPrintf(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
+// The last lines printed, oldest first, NUL-terminated: what fits in out
+// (n with the NUL) of a 4K ring in PSRAM. The bytes copied.
+size_t logCopy(char* out, size_t n);
 int  available();
 int  read();                      // -1 when nothing is waiting
 }
@@ -102,9 +108,12 @@ namespace storage
 {
 // Once, before any of the others. False when there is no usable card.
 bool mount();
-// mode: "r", "r+" (update in place, the file must exist) or "a". A folder
-// does not open as a file.
+// mode: "r", "r+" (update in place, the file must exist), "w" (created or
+// emptied) or "a". A folder does not open as a file.
 File open(const char* path, const char* mode = "r");
+bool remove(const char* path);
+// to must not exist
+bool rename(const char* from, const char* to);
 Dir  openDir(const char* path);
 bool exists(const char* path);
 bool mkdir(const char* path);

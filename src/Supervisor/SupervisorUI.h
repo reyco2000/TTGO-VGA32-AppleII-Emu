@@ -79,17 +79,28 @@ enum Icon
 {
 	ICON_NONE, ICON_DISK, ICON_HDD, ICON_SETUP, ICON_RESET, ICON_ABOUT,
 	ICON_RESUME, ICON_MACHINE, ICON_KEYBOARD, ICON_SERIAL, ICON_CAPTURE,
-	ICON_SPEED, ICON_SPIDER, ICON_JOYSTICK
+	ICON_SPEED, ICON_SPIDER, ICON_JOYSTICK, ICON_WIFI
 };
 
 extern bool debugOn;         // gates Trace and the serial keys
 extern bool serialKeys;      // false while the Super Serial Card owns the port
 extern bool closeAll;        // F1 pressed: leave every menu level
+// Called while the menu waits for a key, every 10 ms: the HTTP API's
+// requests are served from there while the menu is open.
+extern void (*idleHook)();
+// The palette the menu draws in (the screenshot of an open menu uses it)
+extern const uint8_t menuPalette[16][3];
 
 void   Begin(fabgl::Keyboard* keyboard);     // on opening the menu: palette, keys
 void   TracePixels();                        // palette indices on screen, for checking
 void   FlushSerialKeys();                    // when the serial keys are switched on
 SupKey WaitKey();                            // blocks until a key the menu knows
+// The same, and also: a printable key or Backspace (8) into *ascii with
+// K_NONE (when ascii is given); K_NONE after timeoutMs (0: never).
+SupKey WaitKeyEx(int* ascii, uint32_t timeoutMs);
+// Set by a list whose rows change by themselves (WiFi status): RunList asks
+// it four times a second and repaints when it returns true.
+extern bool (*listChanged)();
 void   Trace(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 
 bool Same(fabgl::RGB888 a, fabgl::RGB888 b);
@@ -117,6 +128,9 @@ void DrawBigIcon(fabgl::Canvas& cv, int icon, int x, int y,
 int  Popup(const char* title, const char* msg1, const char* msg2, int count, RowFn rowFn, int selected);
 bool Confirm(const char* title, const char* msg1, const char* msg2);   // No first
 void Notice(const char* title, const char* msg1, const char* msg2);    // one OK row
+// A line of text typed into buf (max characters, NUL after them), shown as
+// stars when secret. True on Enter, false on Esc or F1. The caller redraws.
+bool TextInput(const char* title, const char* prompt, char* buf, size_t max, bool secret);
 
 // One menu level with an icon on every row. Returns the chosen index, or -1
 // on Esc; F1 also returns -1 and sets closeAll. header, if given, draws above

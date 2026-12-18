@@ -30,6 +30,8 @@ namespace SupUI
 
 bool debugOn = false;
 bool serialKeys = true;
+bool (*listChanged)() = nullptr;
+void (*idleHook)() = nullptr;
 bool closeAll = false;
 
 static fabgl::Keyboard* kbd = nullptr;
@@ -50,7 +52,7 @@ static fabgl::Keyboard* kbd = nullptr;
 // than (137,130,122) would resolve to black and white to that grey, so there
 // is one grey and a white ahead of the pink; a pale blue would resolve to
 // the navy, so the pale colour is an aqua, ahead of the Apple's own.
-static const uint8_t menuPalette[16][3] =
+const uint8_t menuPalette[16][3] =
 {
 	{   0,   0,   0 }, { 227,  27,  35 }, {  28, 116, 205 }, { 158,  40, 181 },
 	{ 159, 210, 213 }, { 137, 130, 122 }, {   0, 160, 223 }, {   0,   0, 170 },
@@ -126,11 +128,20 @@ void FlushSerialKeys()
 	decoder = SerialKeyDecoder();
 }
 
-SupKey WaitKey()
+SupKey WaitKey() { return WaitKeyEx(nullptr, 0); }
+
+SupKey WaitKeyEx(int* ascii, uint32_t timeoutMs)
 {
+	uint32_t start = plat::millis();
+	if (ascii)
+		*ascii = 0;
 	for (;;)
 	{
+		if (timeoutMs && plat::millis() - start >= timeoutMs)
+			return K_NONE;
 		fabgl::VirtualKeyItem item;
+		if (idleHook)
+			idleHook();
 		if (kbd && kbd->getNextVirtualKey(&item, 10) && item.down)
 		{
 			switch (item.vk)
@@ -148,7 +159,19 @@ SupKey WaitKey()
 				case fabgl::VK_HOME:     return K_HOME;
 				case fabgl::VK_END:      return K_END;
 				case fabgl::VK_F1:       return K_F1;
-				default: break;
+				default:
+					// text entry: printable characters, and Backspace as 8
+					if (ascii && item.vk == fabgl::VK_BACKSPACE)
+					{
+						*ascii = 8;
+						return K_NONE;
+					}
+					if (ascii && item.ASCII >= 0x20 && item.ASCII < 0x7F)
+					{
+						*ascii = item.ASCII;
+						return K_NONE;
+					}
+					break;
 			}
 		}
 		if (!kbd)
@@ -158,8 +181,15 @@ SupKey WaitKey()
 			SupKey k = K_NONE;
 			while (k == K_NONE && plat::console::available())
 			{
-				k = decoder.Feed((uint8_t)plat::console::read());
+				uint8_t c = (uint8_t)plat::console::read();
 				lastByte = plat::millis();
+				// text entry: printable bytes, and Backspace or DEL as 8
+				if (ascii && decoder.AtRest() && ((c >= 0x20 && c < 0x7F) || c == 0x08 || c == 0x7F))
+				{
+					*ascii = (c >= 0x20 && c < 0x7F) ? c : 8;
+					return K_NONE;
+				}
+				k = decoder.Feed(c);
 			}
 			if (k == K_NONE)
 				k = decoder.Idle(plat::millis() - lastByte);
@@ -370,6 +400,10 @@ void DrawSmallIcon(fabgl::Canvas& cv, int icon, int x, int y,
 			for (int l = 0; l < 3; l++)
 				IBox(cv, T_GREY, x, y, 6, 3 + l * 3, 9, 3 + l * 3);
 			break;
+		case ICON_WIFI:         // signal bars, rising left to right
+			for (int b = 0; b < 4; b++)
+				IBox(cv, b < 3 ? T_GREEN : fg, x, y, 1 + b * 4, 9 - b * 3, 3 + b * 4, 11);
+			break;
 		case ICON_SPEED:        // gauge: half dial and a needle
 			IDisc(cv, T_YELLOW, x + 16, y + 7, 10);
 			IBox(cv, bg, x, y, 0, 8, 15, 12);
@@ -556,6 +590,10 @@ void Notice(const char* title, const char* msg1, const char* msg2)
 int RunList(const char* title, int count, RowFn rowFn, IconFn iconFn, int selected,
             HeaderFn header, int listY)
 {
+	// In flash data, not in code: GCC 15 took "hl ? T_ACCENT : T_BG" from
+	// the code's literal pool with a 16-bit load, which the ESP32 faults on
+	// there (LoadStoreError, seen 2026-12-18).
+	static const fabgl::RGB888 iconBg[2] = { T_BG, T_ACCENT };
 	fabgl::Canvas& cv = Canvas;
 	int visible = (HINT_Y - 4 - listY) / MENU_ROW_H;
 	int y0 = listY;
@@ -571,10 +609,11 @@ int RunList(const char* title, int count, RowFn rowFn, IconFn iconFn, int select
 		header(cv);
 
 	int drawn = -1;                      // row to repaint with the selected one, -1 = all
+	bool paint = true;                   // false: a live list's poll found no change
 	for (;;)
 	{
 		Row row;
-		for (int r = 0; r < visible && top + r < count; r++)
+		for (int r = 0; paint && r < visible && top + r < count; r++)
 		{
 			int idx = top + r;
 			if (drawn >= 0 && idx != drawn && idx != selected)
@@ -585,15 +624,23 @@ int RunList(const char* title, int count, RowFn rowFn, IconFn iconFn, int select
 			row.dim = false;
 			rowFn(idx, row);
 			DrawRowAt(cv, LIST_X, y, LIST_W, 56, false, row, hl, T_BG);
-			DrawSmallIcon(cv, iconFn(idx), LIST_X + 12, y + 2, T_TEXT, hl ? T_ACCENT : T_BG);
+			DrawSmallIcon(cv, iconFn(idx), LIST_X + 12, y + 2, T_TEXT, iconBg[hl]);
 			if (hl)
 				TraceRow("menu", title, row);
 		}
-		if (drawn < 0)
+		if (paint && drawn < 0)
 			DrawScrollbar(cv, listY, visible * MENU_ROW_H, top, visible, count);
 		cv.waitCompletion();
 
-		SupKey key = WaitKey();
+		SupKey key = WaitKeyEx(nullptr, listChanged ? 250 : 0);
+		paint = true;
+		if (key == K_NONE)
+		{
+			// a live list: repaint when what it shows has changed
+			paint = listChanged && listChanged();
+			drawn = -1;
+			continue;
+		}
 		switch (key)
 		{
 			case K_ENTER: return count > 0 ? selected : -1;
@@ -604,6 +651,69 @@ int RunList(const char* title, int count, RowFn rowFn, IconFn iconFn, int select
 				if (ListMove(key, count, visible, selected, top))
 					drawn = -1;
 				break;
+		}
+	}
+}
+
+
+//////////////////////////////////////////////////////////////////////////
+// Text entry
+
+bool TextInput(const char* title, const char* prompt, char* buf, size_t max, bool secret)
+{
+	fabgl::Canvas& cv = Canvas;
+	const int h = POPUP_TITLE_H + 8 + 10 + 6 + 18 + 6 + 10 + 8;
+	const int x = (SUP_SCREEN_W - POPUP_W) / 2, y = (SUP_SCREEN_H - h) / 2;
+	const int fieldY = y + POPUP_TITLE_H + 8 + 16;
+	const int shown = (POPUP_W - 32) / 16 - 1;        // characters that fit, with the cursor
+
+	FillBox(cv, T_TEXT, x, y, x + POPUP_W - 1, y + h - 1);
+	cv.setPenColor(T_ACCENT);
+	for (int i = 0; i < 4; i++)
+		cv.drawRectangle(x + i, y + i / 2, x + POPUP_W - 1 - i, y + h - 1 - i / 2);
+	FillBox(cv, T_ACCENT, x + 4, y + 2, x + POPUP_W - 5, y + POPUP_TITLE_H + 1);
+	cv.setBrushColor(T_ACCENT);
+	cv.setPenColor(T_TEXT);
+	TextCentered(cv, &fabgl::FONT_8x14, x, POPUP_W, y + 4, title);
+	cv.setBrushColor(T_TEXT);
+	cv.setPenColor(T_INK);
+	TextCentered(cv, &fabgl::FONT_8x8, x, POPUP_W, y + POPUP_TITLE_H + 8, prompt);
+	cv.setPenColor(T_ACCENT);
+	TextCentered(cv, &fabgl::FONT_8x8, x, POPUP_W, fieldY + 24, "ENTER OK   ESC Cancel   BKSP Erase");
+
+	size_t len = strlen(buf);
+	for (;;)
+	{
+		// the end of the text, as much as fits, and a cursor
+		char view[64];
+		size_t from = len > (size_t)shown ? len - shown : 0;
+		size_t n = 0;
+		for (size_t i = from; i < len && n < sizeof(view) - 2; i++)
+			view[n++] = secret ? '*' : buf[i];
+		view[n++] = '_';
+		view[n] = 0;
+		FillBox(cv, T_BG, x + 12, fieldY - 3, x + POPUP_W - 13, fieldY + 16);
+		cv.setBrushColor(T_BG);
+		cv.setPenColor(T_TEXT);
+		Text(cv, &fabgl::FONT_8x14, x + 16, fieldY, view);
+		cv.waitCompletion();
+
+		int ch;
+		SupKey key = WaitKeyEx(&ch, 0);
+		if (key == K_ENTER)
+			return true;
+		if (key == K_ESC || key == K_F1)
+		{
+			if (key == K_F1)
+				closeAll = true;
+			return false;
+		}
+		if (ch == 8 && len > 0)
+			buf[--len] = 0;
+		else if (ch >= 0x20 && len < max)
+		{
+			buf[len++] = (char)ch;
+			buf[len] = 0;
 		}
 	}
 }

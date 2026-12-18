@@ -28,14 +28,10 @@
 #include "../src/Version.h"
 #include "../src/AppleII/FramePacer.h"
 #include "../src/Platform/Platform.h"
+#include "../src/Net/Network.h"
 #include <esp_heap_caps.h>
 #include <esp_timer.h>
 #include <string>
-#if WIFI_PROBE
-#include <esp_wifi.h>
-#include <esp_netif.h>
-#include <esp_event.h>
-#endif
 
 // Global pointer to keyboard for Apple2Device to read from
 fabgl::Keyboard *keyboard_ptr = nullptr;
@@ -217,6 +213,12 @@ static void Setup()
         emulationInMain = true;
     }
     LogHeap("task");
+
+    // WiFi and the HTTP API, with Network On in /apple/network.cfg. Last:
+    // the driver takes what internal RAM the machine left. The menu serves
+    // API requests while it waits for a key.
+    SupUI::idleHook = DebugService;
+    NetworkBegin(machine);
 }
 
 int frame = 0;
@@ -291,6 +293,23 @@ static void RunFrame()
 {
     bool drew = true;
     bool paced = false;
+    DebugService();                      // the HTTP API's request, if one waits
+    // POST /api/pause: the machine stands still; the picture follows what the
+    // API writes, typed keys wait in the queue, and F1 still opens the menu
+    if (DebugPaused() && !supervisor->Requested())
+    {
+        machine->device.UpdateInput();
+        if (machine->device.supervisorRequested)
+        {
+            machine->device.supervisorRequested = false;
+            supervisor->Open();
+        }
+        machine->Render(vga, frame);
+        plat::delayMs(10);
+        fpsMillis = plat::millis();
+        fpscount = 0;
+        return;
+    }
     if (SupUI::debugOn && machine->device.SerialSlot() == 0 && plat::console::available() && SerialMenuKey())
         supervisor->Open();
     if (supervisor->Requested())
@@ -298,7 +317,9 @@ static void RunFrame()
         // The menu draws in the Apple's palette over the Apple's picture:
         // make sure both are on screen, even on the very first frame.
         machine->Render(vga, frame);
+        DebugMenuOpen(true);
         supervisor->Run();               // returns when the menu is closed
+        DebugMenuOpen(false);
         // a new schedule, rather than catching up on the time in the menu
         pacer.SetSpeed((FramePacer::Speed)machine->device.speedMode);
         fpsMillis = plat::millis();
@@ -401,138 +422,10 @@ static void EmulationTask(void*)
         RunFrame();
 }
 
-#if WIFI_PROBE
-// Measurement only: joins the network in main/wifi_secrets.h (git-ignored)
-// as a station, then pings the gateway 50 times every 10 s and logs the
-// internal RAM it leaves, while the emulator runs on core 0.
-#include "wifi_secrets.h"
-#include <freertos/event_groups.h>
-#include <ping/ping_sock.h>
-#include <lwip/inet.h>
-
-static EventGroupHandle_t wifiEvents;
-static esp_ip4_addr_t gateway;
-static volatile uint32_t pingReplies, pingTimeouts, pingTotalMs, pingMaxMs;
-
-static void OnWifiEvent(void*, esp_event_base_t base, int32_t id, void* data)
-{
-    if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED)
-    {
-        plat::console::printf("[wifi] disconnected, reason %d\n",
-                      ((wifi_event_sta_disconnected_t*)data)->reason);
-        xEventGroupClearBits(wifiEvents, 1);
-        esp_wifi_connect();
-    }
-    else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP)
-    {
-        auto* ev = (ip_event_got_ip_t*)data;
-        gateway = ev->ip_info.gw;
-        plat::console::printf("[wifi] ip " IPSTR " gw " IPSTR "\n",
-                      IP2STR(&ev->ip_info.ip), IP2STR(&ev->ip_info.gw));
-        xEventGroupSetBits(wifiEvents, 1);
-    }
-}
-
-static void OnPingReply(esp_ping_handle_t h, void*)
-{
-    uint32_t ms = 0;
-    esp_ping_get_profile(h, ESP_PING_PROF_TIMEGAP, &ms, sizeof(ms));
-    pingReplies = pingReplies + 1;
-    pingTotalMs = pingTotalMs + ms;
-    if (ms > pingMaxMs)
-        pingMaxMs = ms;
-}
-
-static void OnPingTimeout(esp_ping_handle_t, void*)
-{
-    pingTimeouts = pingTimeouts + 1;
-}
-
-static void OnPingEnd(esp_ping_handle_t, void*)
-{
-    xEventGroupSetBits(wifiEvents, 2);
-}
-
-static void WifiProbe()
-{
-    LogHeap("pre-wifi");
-    wifiEvents = xEventGroupCreate();
-    ESP_ERROR_CHECK(esp_netif_init());
-    ESP_ERROR_CHECK(esp_event_loop_create_default());
-    esp_netif_create_default_wifi_sta();
-    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
-    esp_err_t err = esp_wifi_init(&cfg);
-    plat::console::printf("[wifi] init: %s\n", esp_err_to_name(err));
-    LogHeap("wifi-init");
-    if (err != ESP_OK)
-        return;
-    esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, OnWifiEvent, nullptr);
-    esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, OnWifiEvent, nullptr);
-    wifi_config_t sta = {};
-    strncpy((char*)sta.sta.ssid, WIFI_PROBE_SSID, sizeof(sta.sta.ssid));
-    strncpy((char*)sta.sta.password, WIFI_PROBE_PASS, sizeof(sta.sta.password));
-    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
-    // started without a network first, to see how the target one is set up
-    err = esp_wifi_start();
-    {
-        uint16_t n = 24;
-        auto* aps = (wifi_ap_record_t*)heap_caps_malloc(n * sizeof(wifi_ap_record_t), MALLOC_CAP_SPIRAM);
-        esp_wifi_scan_start(nullptr, true);
-        esp_wifi_scan_get_ap_records(&n, aps);
-        for (int i = 0; i < n; i++)
-            if (strcmp((const char*)aps[i].ssid, WIFI_PROBE_SSID) == 0)
-                plat::console::printf("[wifi] found %s: auth %d, pairwise %d, channel %d, rssi %d\n",
-                              WIFI_PROBE_SSID, aps[i].authmode, aps[i].pairwise_cipher,
-                              aps[i].primary, aps[i].rssi);
-        heap_caps_free(aps);
-    }
-    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &sta));
-    esp_wifi_connect();
-    plat::console::printf("[wifi] start: %s\n", esp_err_to_name(err));
-    LogHeap("wifi-start");
-    for (;;)
-    {
-        xEventGroupWaitBits(wifiEvents, 1, pdFALSE, pdTRUE, portMAX_DELAY);
-        wifi_ap_record_t ap;
-        if (esp_wifi_sta_get_ap_info(&ap) == ESP_OK)
-            plat::console::printf("[wifi] rssi %d dBm\n", ap.rssi);
-        LogHeap("wifi-conn");
-
-        esp_ping_config_t pc = ESP_PING_DEFAULT_CONFIG();
-        pc.target_addr.type = IPADDR_TYPE_V4;
-        pc.target_addr.u_addr.ip4.addr = gateway.addr;
-        pc.count = 50;
-        pc.interval_ms = 100;
-        pc.data_size = 1000;
-        esp_ping_callbacks_t cbs = {};
-        cbs.on_ping_success = OnPingReply;
-        cbs.on_ping_timeout = OnPingTimeout;
-        cbs.on_ping_end = OnPingEnd;
-        esp_ping_handle_t ping;
-        pingReplies = 0; pingTimeouts = 0; pingTotalMs = 0; pingMaxMs = 0;
-        xEventGroupClearBits(wifiEvents, 2);
-        if (esp_ping_new_session(&pc, &cbs, &ping) == ESP_OK)
-        {
-            esp_ping_start(ping);
-            xEventGroupWaitBits(wifiEvents, 2, pdTRUE, pdTRUE, pdMS_TO_TICKS(30000));
-            LogHeap("wifi-ping");
-            esp_ping_delete_session(ping);
-            plat::console::printf("[wifi] ping 1000 B: %u replies, %u lost, avg %u ms, max %u ms\n",
-                          (unsigned)pingReplies, (unsigned)pingTimeouts,
-                          (unsigned)(pingReplies ? pingTotalMs / pingReplies : 0), (unsigned)pingMaxMs);
-        }
-        vTaskDelay(pdMS_TO_TICKS(10000));
-    }
-}
-#endif
 
 extern "C" void app_main()
 {
     Setup();
-#if WIFI_PROBE
-    if (!emulationInMain)
-        WifiProbe();
-#endif
     if (emulationInMain)
         EmulationTask(nullptr);
     // otherwise everything runs in EmulationTask, and this task ends here
