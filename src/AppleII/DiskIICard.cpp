@@ -19,6 +19,11 @@
 */
 
 #include "DiskIICard.h"
+#ifdef ESP_PLATFORM
+#include <esp_attr.h>
+#else
+#define EXT_RAM_BSS_ATTR
+#endif
 
 static_assert(DskImage::NIB_BYTES == DISKSIZE, "nibblized sector images fill the drive buffer");
 
@@ -240,7 +245,8 @@ void DiskIICard::Flush(int drv)
 	if (!d.dirtyTracks || !d.filename[0])
 		return;
 
-	static uint8_t trackImage[DskImage::TRACK_BYTES];
+	// written back to the card now and then: PSRAM, internal RAM is for WiFi
+	EXT_RAM_BSS_ATTR static uint8_t trackImage[DskImage::TRACK_BYTES];
 	for (int t = 0; t < DskImage::TRACKS; t++)
 	{
 		if (!(d.dirtyTracks & (1ULL << t)))

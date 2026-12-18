@@ -29,6 +29,7 @@ struct SupEntry
 {
 	char name[SUP_NAME_LEN];
 	bool isDir;
+	bool isHardDisk;     // a hard disk image (ICON_HDIMAGE), found once by ScanDir
 };
 
 // Tiled menu over the paused Apple picture: disks, setup, reset, about
@@ -68,6 +69,9 @@ private:
 	void MachineMenu();
 	void KeyboardMenu();
 	void SerialMenu();
+	void NetworkMenu();
+	void JoinNetwork();                  // scan, pick, password, connect
+	void RestartBoard(const char* msg);  // the drives' disks come back after it
 
 	void DiskMenu();
 	bool AtRoot() { return curPath[1] == '\0'; }

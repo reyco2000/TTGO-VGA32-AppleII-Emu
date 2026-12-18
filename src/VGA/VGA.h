@@ -70,8 +70,14 @@ public:
 	void setPalette(const VGAColor pal[16])
 	{
 		for (int i = 0; i < 16; ++i)
+		{
+			palette[i] = pal[i];
 			DisplayController.setPaletteItem(i, fabgl::RGB888(pal[i].r, pal[i].g, pal[i].b));
+		}
 	}
+
+	// The palette last set, for the HTTP API's screenshot
+	static inline VGAColor palette[16] = {};
 
 	// Packed scanline: byte x/2 holds pixel x (high nibble) and x+1 (low).
 	// Callers drawing many pixels fetch this once per row.

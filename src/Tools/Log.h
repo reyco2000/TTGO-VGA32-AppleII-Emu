@@ -41,7 +41,8 @@ struct Log
 
 // Log lines printed while the machine is running go through these, so that
 // muting reaches them. Boot-time messages may use plat::console directly.
-#define LOGF(...)   do { if (Log::On()) plat::console::printf(__VA_ARGS__); } while (0)
-#define LOGLN(a)    do { if (Log::On()) plat::console::println(a); } while (0)
+// Muted, they still reach the log ring that the HTTP API's /api/log reads.
+#define LOGF(...)   do { if (Log::On()) plat::console::printf(__VA_ARGS__); else plat::console::ringPrintf(__VA_ARGS__); } while (0)
+#define LOGLN(a)    do { if (Log::On()) plat::console::println(a); else plat::console::ringPrintf("%s\n", (a)); } while (0)
 
 #define DEBUG_PRINTLN(a) LOGLN(a)

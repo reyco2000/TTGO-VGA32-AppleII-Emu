@@ -32,6 +32,7 @@ Fill an SD card with your favourite disks and pick up where you left off in the 
 **Plug things in**
 - **Joystick**: use a PS/2 mouse, or just the arrow keys.
 - **Super Serial Card**: talk to a terminal over the USB cable, or "print" listings to a file on the SD card.
+- **WiFi and an HTTP API**: join your network from the menu and drive the Apple from a script or an AI assistant: memory, keys, disks, screenshots. See [docs/DEBUG_API.md](docs/DEBUG_API.md).
 - **[ESP32_Bootloader](https://github.com/ESP-WORKS/ESP32_Bootloader)**: keep it on one SD card next to your other emulators.
 
 Not there yet: double hi-res is written but not verified on screen, and `.woz` images are not supported.

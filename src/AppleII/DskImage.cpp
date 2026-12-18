@@ -20,6 +20,11 @@
 #include "DskImage.h"
 #include <cstring>
 #include <strings.h>
+#ifdef ESP_PLATFORM
+#include <esp_attr.h>
+#else
+#define EXT_RAM_BSS_ATTR
+#endif
 
 namespace DskImage
 {
@@ -132,7 +137,8 @@ void NibblizeTrack(const uint8_t* sectors, int track, SectorOrder order, uint8_t
 
 // One track of sectors in transit, for mounting and for saving, which never
 // overlap. Static: 4K is too much for the emulation task's 8K stack.
-static uint8_t scratch[SECTORS][SECTOR_BYTES];
+// disk work only, never in the emulation loop: PSRAM, internal RAM is for WiFi
+EXT_RAM_BSS_ATTR static uint8_t scratch[SECTORS][SECTOR_BYTES];
 
 void NibblizeInPlace(uint8_t* buf, SectorOrder order)
 {

@@ -578,6 +578,18 @@ void Apple2Device::UpdateKeyBoard()
 }
 
 
+bool Apple2Device::InjectKey(BYTE code)
+{
+    if (keyCount >= KEY_QUEUE_LEN)
+        return false;
+    int tail = (keyHead + keyCount) % KEY_QUEUE_LEN;
+    keyQueue[tail] = code & 0x7F;
+    keyQueueVK[tail] = fabgl::VK_NONE;     // no key held: $C010 reads it as up
+    keyCount++;
+    return true;
+}
+
+
 // PS/2 mouse as the joystick: drain every movement report FabGL has queued
 // since the last frame, so no motion is lost, and keep the latest buttons.
 void Apple2Device::UpdateGamepad()

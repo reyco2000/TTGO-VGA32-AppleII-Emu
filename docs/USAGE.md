@@ -7,6 +7,7 @@ The full manual. For flashing and setting up the SD card, see the [README](../RE
 - [Super Serial Card](#super-serial-card)
 - [Joystick](#joystick)
 - [Keyboard layouts](#keyboard-layouts)
+- [WiFi and the HTTP API](#wifi-and-the-http-api)
 
 ## The basics
 
@@ -18,6 +19,7 @@ The full manual. For flashing and setting up the SD card, see the [README](../RE
   - **Joystick keys** turns the keyboard joystick on and off (see [Joystick](#joystick)).
   - **Serial card** installs or removes the Super Serial Card, and **SD capture** turns the SD card capture file on and off (see [Super Serial Card](#super-serial-card)).
   - **Speed** and **Debug log** set the emulator speed and the serial debug output.
+  - **Network** turns WiFi on, joins a network and starts the HTTP API (see [WiFi and the HTTP API](#wifi-and-the-http-api)).
 - **Reset** (or `PR#6` from BASIC) boots a mounted disk. The **D1** and **D2** buttons in **Disks** show the mounted disks; pressing one ejects it.
 - On the //e, `PR#3` turns on 80-column text; **Esc** then **4** or **8** switches between 40 and 80 columns, and **Esc** then **Ctrl+Q** turns the 80-column firmware off.
 
@@ -117,3 +119,14 @@ The keyboard starts on the US layout and can be switched in the F1 menu under **
 Picking the layout that matches your keyboard puts the punctuation Apple software needs — `/ ? ; : ' " ( ) [ ] { } @ \ | # &` and the rest — on the keys that are printed with it.
 
 The Apple II character set has no accented letters, so a layout cannot make them print: **Ñ, Ç and the accented vowels type nothing at all**, and the acute and diaeresis keys stay dead keys. Where an accent key also carries a character the Apple does have — the tilde, the caret, the backtick — that character is typed outright rather than waiting for a vowel, since the Apple cannot compose accents anyway. The ][+ sends capitals only, as the real machine did.
+
+## WiFi and the HTTP API
+
+The board can join your WiFi network and serve an HTTP API for programs and AI assistants to drive the Apple: read and write memory and registers, type keys, mount disks, take screenshots. In **F1 > Network**:
+
+- **Network** turns WiFi on or off. It takes effect at a restart, which the menu offers to do. With Network off, WiFi uses no memory at all.
+- **WiFi** scans for networks. Pick yours, type the password (shown as stars) and press **Enter**. The row then shows the connection, and then the board's IP address. **Other network...** at the end of the list is for a network that hides its name.
+- **Saved network** connects to the saved network again, or forgets it.
+- **HTTP API** turns the API on or off, and shows its address once it runs.
+
+The settings are kept in `/apple/network.cfg` on the SD card, and the board rejoins at every boot. The routes, and the file's format, are in [DEBUG_API.md](DEBUG_API.md). The API has no password: use it only on a network you trust.

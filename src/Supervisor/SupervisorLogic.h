@@ -123,6 +123,10 @@ public:
 		return K_NONE;
 	}
 
+	// Not inside an escape sequence: a printable byte now is text (the
+	// menu's text entry takes it before Feed would drop it).
+	bool AtRest() const { return state == IDLE; }
+
 	// Call when no byte is waiting. Once the last byte is 30 ms old a lone
 	// ESC is the key, reported once, and a sequence cut short is dropped
 	// rather than left to swallow whatever comes next.

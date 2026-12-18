@@ -2,6 +2,13 @@
 
 What changed in each version of the TTGO-VGA32 APPLE II+ IIe Emulator, newest first. The firmware files are on the [Releases](https://github.com/reyco2000/TTGO-VGA32-AppleII-Emu/releases) page.
 
+## Unreleased
+
+- **WiFi and an HTTP API.** The **Network** tile of the F1 menu turns WiFi on, scans for networks and joins one; the password is typed in the menu. The board then serves an HTTP/JSON API (registers, memory, keys, disks, reset, machine switch, screenshot) with the same routes as the CoCo3 emulator, so its MCP bridge drives the Apple too. See [docs/DEBUG_API.md](docs/DEBUG_API.md).
+- **Smaller menu text.** The F1 menu draws its text in the 8x8 font at normal width (the 80-column look), with titles at double width, so rows and popups have room for longer names.
+- **File list icons.** In **Disks**, folders, floppy images and hard disk images each have an icon, the same ones as the CoCo3 emulator.
+- **More internal RAM.** The system ROM and both language cards moved to PSRAM, with no measurable loss of speed: a //e has about 54K of internal RAM free instead of 14K. With WiFi connected it keeps about 15K, at 61 FPS and full speed.
+
 ## [0.12.0](https://github.com/reyco2000/TTGO-VGA32-AppleII-Emu/releases/tag/v0.12.0) - 2026-12-17
 
 - **Keyboard joystick.** No mouse? **Setup > Joystick keys** makes the arrow keys the stick, with **Right Ctrl** and **Right Alt** as its buttons. See [Joystick](docs/USAGE.md#joystick).

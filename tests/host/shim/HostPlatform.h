@@ -62,6 +62,13 @@ inline void printf(const char* fmt, ...)
 }
 inline void println(const char* s) { puts(s); }
 inline void writeRaw(uint8_t b) { HostSerialTx().push_back((char)b); }
+inline void ringPrintf(const char*, ...) {}
+inline size_t logCopy(char* out, size_t n)
+{
+	if (n)
+		out[0] = 0;
+	return 0;
+}
 inline int  available() { return (int)HostSerialRx().size(); }
 inline int  read()
 {
@@ -142,11 +149,25 @@ namespace storage
 inline File open(const char* path, const char* mode)
 {
 	bool append = mode[0] == 'a';
+	if (mode[0] == 'w')
+	{
+		HostFiles()[path].clear();
+		return File(new File::Impl{path, true, 0});
+	}
 	// reading, and updating in place, need the file to exist already
 	if (!append && !HostFiles().count(path))
 		return File();
 	bool writing = append || strchr(mode, '+');
 	return File(new File::Impl{path, writing, append ? HostFiles()[path].size() : 0});
+}
+inline bool remove(const char* path) { return HostFiles().erase(path) != 0; }
+inline bool rename(const char* from, const char* to)
+{
+	if (!HostFiles().count(from) || HostFiles().count(to))
+		return false;
+	HostFiles()[to] = HostFiles()[from];
+	HostFiles().erase(from);
+	return true;
 }
 inline Dir  openDir(const char*) { return Dir(); }
 inline bool exists(const char* path) { return HostFiles().count(path) != 0; }

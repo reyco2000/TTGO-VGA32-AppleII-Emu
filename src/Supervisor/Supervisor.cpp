@@ -31,6 +31,7 @@
 #include "../Tools/KeyboardLayouts.h"
 #include "../Tools/Bootloader.h"
 #include "../AppleII/SuperSerialCard.h"
+#include "../Net/Network.h"
 
 using namespace SupUI;
 
@@ -65,11 +66,11 @@ Supervisor::Supervisor(Apple2Machine* m)
 #define TILE_PITCH_X 176
 #define TILE_PITCH_Y 68
 #define TILE_COLS    3
-#define TILE_COUNT   5
+#define TILE_COUNT   6
 
-enum { TILE_DISKS, TILE_SETUP, TILE_RESET, TILE_ABOUT, TILE_RESUME };
-static const char* const tileLabels[TILE_COUNT] = { "Disks", "Setup", "Reset", "About", "Resume" };
-static const uint8_t tileIcons[TILE_COUNT] = { ICON_DISK, ICON_SETUP, ICON_RESET, ICON_ABOUT, ICON_RESUME };
+enum { TILE_DISKS, TILE_SETUP, TILE_NETWORK, TILE_RESET, TILE_ABOUT, TILE_RESUME };
+static const char* const tileLabels[TILE_COUNT] = { "Disks", "Setup", "Network", "Reset", "About", "Resume" };
+static const uint8_t tileIcons[TILE_COUNT] = { ICON_DISK, ICON_SETUP, ICON_WIFI, ICON_RESET, ICON_ABOUT, ICON_RESUME };
 
 static void DrawTile(fabgl::Canvas& cv, int idx, bool selected)
 {
@@ -89,7 +90,7 @@ static void DrawTile(fabgl::Canvas& cv, int idx, bool selected)
 
 	cv.setBrushColor(bg);
 	cv.setPenColor(fg);
-	TextCentered(cv, &fabgl::FONT_8x14, x, TILE_W, y + 42, tileLabels[idx]);
+	TextCentered(cv, SUP_FONT, x, TILE_W, y + 44, tileLabels[idx], true);
 }
 
 // frame and every tile: the main menu's first paint, and what a popup that
@@ -174,6 +175,7 @@ void Supervisor::Run()
 		{
 			case TILE_DISKS: DiskMenu(); break;
 			case TILE_SETUP: SetupMenu(); break;
+			case TILE_NETWORK: NetworkMenu(); break;
 			case TILE_RESET:
 			{
 				char msg[40];
@@ -314,7 +316,7 @@ void Supervisor::AboutScreen()
 	int y = TITLE_Y + 32;
 	cv.setPenColor(T_TEXT);
 	for (unsigned i = 0; i < sizeof(lines) / sizeof(lines[0]); i++, y += 11)
-		TextCentered(cv, &fabgl::FONT_6x8, BOX_X, BOX_W, y, lines[i]);
+		TextCentered(cv, SUP_FONT, BOX_X, BOX_W, y, lines[i]);
 	y += 1;
 	FillBox(cv, T_ACCENT, BOX_X + 48, y, BOX_X + BOX_W - 49, y);
 	y += 4;
@@ -365,7 +367,7 @@ void Supervisor::AboutScreen()
 #define DRIVE_BTN_W     168
 #define DRIVE_BTN_H     36
 #define DRIVE_BTN_PITCH 176
-#define DRIVE_NAME_COLS 12               // 6x8 font at double width
+#define DRIVE_NAME_COLS 18               // (DRIVE_BTN_W - 20) / CHAR_W
 #define DISK_LIST_Y     (HEAD_Y + DRIVE_BTN_H + 4)
 #define DISK_LIST_ROWS  ((HINT_Y - 4 - DISK_LIST_Y) / LIST_ROW_H)
 
@@ -421,8 +423,17 @@ void Supervisor::ScanDir()
 			continue;
 		if (!e.isDir && DskImage::TypeFromPath(e.name) == DskImage::IMAGE_NONE)
 			continue;
-		strcpy(entries[entryCount].name, e.name);
-		entries[entryCount].isDir = e.isDir;
+		SupEntry& se = entries[entryCount];
+		strcpy(se.name, e.name);
+		se.isDir = e.isDir;
+		se.isHardDisk = false;
+		if (!e.isDir)
+		{
+			// a .po is a floppy or a hard disk by its size: opened here, once
+			char path[SUP_PATH_LEN];
+			snprintf(path, sizeof(path), AtRoot() ? "/%s" : "%s/%s", AtRoot() ? e.name : curPath, e.name);
+			se.isHardDisk = HardDiskCard::IsHardDiskImage(path);
+		}
 		entryCount++;
 	}
 
@@ -483,7 +494,7 @@ void Supervisor::DrawDriveButton(int btn, bool focused)
 
 	cv.setBrushColor(bg);
 	cv.setPenColor(fg);
-	Text(cv, &fabgl::FONT_8x8, x + 52, y + 6, driveLabels[btn]);
+	Text(cv, SUP_FONT, x + 52, y + 6, driveLabels[btn], true);
 
 	char line1[DRIVE_NAME_COLS + 1], line2[DRIVE_NAME_COLS + 1];
 	if (mounted)
@@ -494,9 +505,9 @@ void Supervisor::DrawDriveButton(int btn, bool focused)
 		line2[0] = '\0';
 	}
 	cv.setPenColor(mounted ? fg : T_GREY);
-	Text(cv, &fabgl::FONT_6x8, x + 10, y + 17, line1);
+	Text(cv, SUP_FONT, x + 10, y + 17, line1);
 	if (line2[0])
-		Text(cv, &fabgl::FONT_6x8, x + 10, y + 26, line2);
+		Text(cv, SUP_FONT, x + 10, y + 26, line2);
 }
 
 void Supervisor::DrawListRow(int index, int top, bool hl)
@@ -505,7 +516,15 @@ void Supervisor::DrawListRow(int index, int top, bool hl)
 	row.value[0] = 0;
 	row.dim = false;
 	ListLabel(index, row.label, sizeof(row.label));
-	DrawRowAt(Canvas, LIST_X, DISK_LIST_Y + (index - top) * LIST_ROW_H, LIST_W, 8, true, row, hl, T_BG);
+	int y = DISK_LIST_Y + (index - top) * LIST_ROW_H;
+	DrawRowAt(Canvas, LIST_X, y, LIST_W, 44, true, row, hl, T_BG);   // after the 32-pixel icon
+	// as in the CoCo3 emulator: folders (and ".." above them) a folder, a
+	// hard disk image a drive, every other image a floppy
+	int e = AtRoot() ? index : index - 1;
+	int icon = ICON_FOLDER;
+	if (e >= 0 && !entries[e].isDir)
+		icon = entries[e].isHardDisk ? ICON_HDIMAGE : ICON_FLOPPY;
+	DrawListIcon(Canvas, icon, LIST_X + 6, y, true);
 }
 
 // the mount popup's rows: each floppy drive and what it holds, then Cancel
@@ -657,7 +676,7 @@ void Supervisor::DrawDisk()
 	{
 		cv.setBrushColor(T_BG);
 		cv.setPenColor(T_DIM);
-		Text(cv, &fabgl::FONT_8x8, LIST_X + 8, DISK_LIST_Y, listError);
+		Text(cv, SUP_FONT, LIST_X + 8, DISK_LIST_Y, listError);
 	}
 	DrawScrollbar(cv, DISK_LIST_Y, DISK_LIST_ROWS * LIST_ROW_H, diskTop, DISK_LIST_ROWS, count);
 }
@@ -867,6 +886,226 @@ void Supervisor::SetupMenu()
 	}
 }
 
+// Network: on or off (for the next boot), the WiFi network to join, and the
+// HTTP debug API. Kept in /apple/network.cfg on the card (src/Net).
+
+enum { NET_ONOFF, NET_WIFI, NET_SAVED, NET_API, NET_COUNT };
+
+static void NetworkRow(int idx, Row& row)
+{
+	switch (idx)
+	{
+		case NET_ONOFF:
+			strcpy(row.label, "Network");
+			if (NetSaved() == NetRunning())
+				strcpy(row.value, NetRunning() ? "ON" : "OFF");
+			else
+				strcpy(row.value, NetSaved() ? "ON at restart" : "OFF at restart");
+			break;
+		case NET_WIFI:
+			strcpy(row.label, "WiFi");
+			if (NetRunning())
+				WifiStatusText(row.value, sizeof(row.value));
+			else
+				strcpy(row.value, "Off");
+			break;
+		case NET_SAVED:
+			strcpy(row.label, "Saved network");
+			strlcpy(row.value, NetSavedSsid()[0] ? NetSavedSsid() : "(none)", sizeof(row.value));
+			break;
+		case NET_API:
+			strcpy(row.label, "HTTP API");
+			DebugStatusText(row.value, sizeof(row.value));
+			break;
+	}
+	row.dim = !NetRunning() && (idx == NET_WIFI || idx == NET_API);
+}
+
+static int NetworkIcon(int idx)
+{
+	static const uint8_t icons[NET_COUNT] = { ICON_WIFI, ICON_WIFI, ICON_DISK, ICON_SPIDER };
+	return icons[idx];
+}
+
+// The live rows: repaint when the WiFi or API status changed
+static char netShown[64];
+static bool NetworkChanged()
+{
+	char now[64], w[24], d[32];
+	WifiStatusText(w, sizeof w);
+	DebugStatusText(d, sizeof d);
+	snprintf(now, sizeof now, "%s|%s", w, d);
+	if (!strcmp(now, netShown))
+		return false;
+	strcpy(netShown, now);
+	return true;
+}
+
+// the scanned networks, for the list's rows (PSRAM, while the list is up)
+static WifiNet* scanNets;
+static int scanCount;
+
+static void ScanRow(int idx, Row& row)
+{
+	if (idx == scanCount)
+	{
+		strcpy(row.label, "Other network...");
+		return;
+	}
+	const WifiNet& n = scanNets[idx];
+	strlcpy(row.label, n.ssid, sizeof(row.label));
+	snprintf(row.value, sizeof(row.value), "%d dBm%s", n.rssi, n.secure ? "" : " open");
+}
+
+static int ScanIcon(int) { return ICON_WIFI; }
+
+// Saved network: what to do with it
+static void SavedRow(int idx, Row& row)
+{
+	static const char* const labels[3] = { "Connect", "Forget", "Cancel" };
+	strcpy(row.label, labels[idx]);
+}
+
+void Supervisor::JoinNetwork()
+{
+	fabgl::Canvas& cv = Canvas;
+	DrawFrame(cv, "WiFi", "ESC Cancel");
+	cv.setBrushColor(T_BG);
+	cv.setPenColor(T_YELLOW);
+	TextCentered(cv, SUP_FONT, BOX_X, BOX_W, 96, "Scanning...", true);
+	cv.waitCompletion();
+	if (!WifiScanStart())
+	{
+		Notice("WiFi", "Cannot scan now.", nullptr);
+		return;
+	}
+	// a scan takes a few seconds; Esc gives up on it
+	uint32_t t0 = plat::millis();
+	while (!WifiScanDone())
+	{
+		if (WaitKeyEx(nullptr, 100) == K_ESC || plat::millis() - t0 > 15000)
+		{
+			WifiScanCancel();
+			return;
+		}
+	}
+	scanNets = (WifiNet*)heap_caps_calloc(kWifiNetsMax, sizeof(WifiNet), MALLOC_CAP_SPIRAM);
+	scanCount = scanNets ? WifiScanTake(scanNets, kWifiNetsMax) : -1;
+	if (scanCount < 0)
+	{
+		heap_caps_free(scanNets);
+		scanNets = nullptr;
+		Notice("WiFi", "The scan failed.", nullptr);
+		return;
+	}
+	int pick = RunList("Choose a network", scanCount + 1, ScanRow, ScanIcon, 0);
+	NetWifi w = {};
+	bool secure = true;
+	if (pick >= 0 && pick < scanCount)
+	{
+		strlcpy(w.ssid, scanNets[pick].ssid, sizeof w.ssid);
+		secure = scanNets[pick].secure;
+	}
+	heap_caps_free(scanNets);
+	scanNets = nullptr;
+	if (pick < 0)
+		return;
+	if (pick == scanCount && !TextInput("Other network", "Network name (SSID)", w.ssid, kWifiSsidMax, false))
+		return;
+	if (!w.ssid[0])
+		return;
+	if (secure)
+	{
+		char prompt[48];
+		snprintf(prompt, sizeof prompt, "Password for %.24s", w.ssid);
+		for (;;)
+		{
+			if (!TextInput("WiFi password", prompt, w.password, kWifiPassMax, true))
+			{
+				memset(w.password, 0, sizeof w.password);
+				return;
+			}
+			size_t n = strlen(w.password);
+			// a typed-in network may be open; a listed secure one needs 8 or more
+			if ((n == 0 && pick == scanCount) || n >= kWifiPassMin)
+				break;
+			Notice("WiFi password", "A WPA2 password has", "8 to 63 characters.");
+		}
+	}
+	char why[40];
+	bool saved = NetConfigSaveWifi(w.ssid, w.password, why, sizeof why);
+	bool started = WifiConnectTo(w);
+	memset(w.password, 0, sizeof w.password);
+	if (!saved)
+		Notice("Not saved", "Cannot write /apple/network.cfg:", why);
+	else if (!started)
+		Notice("WiFi", "Cannot connect: see the log.", nullptr);
+}
+
+void Supervisor::NetworkMenu()
+{
+	int sel = 0;
+	while (!closeAll)
+	{
+		netShown[0] = 0;
+		NetworkChanged();
+		listChanged = NetworkChanged;
+		sel = RunList("Network", NET_COUNT, NetworkRow, NetworkIcon, sel);
+		listChanged = nullptr;
+		if (sel < 0)
+			return;
+		switch (sel)
+		{
+			case NET_ONOFF:
+			{
+				bool on = !NetSaved();
+				if (!NetConfigSaveNetwork(on))
+				{
+					Notice("Not saved", "Cannot write /apple/network.cfg.", nullptr);
+					break;
+				}
+				if (on == NetRunning())
+					break;
+				if (Confirm("Network", on ? "Network on: restart now?" : "Network off: restart now?",
+				            "Takes effect at the restart."))
+					RestartBoard("Restarting...");
+				break;
+			}
+			case NET_WIFI:
+				if (!WifiDriverUp())
+					Notice("WiFi", NetRunning() ? "WiFi did not start: see the log." : "Turn Network on first.", nullptr);
+				else
+					JoinNetwork();
+				break;
+			case NET_SAVED:
+			{
+				if (!NetSavedSsid()[0] || !WifiDriverUp())
+					break;
+				int a = Popup("Saved network", NetSavedSsid(), nullptr, 3, SavedRow, 0);
+				if (a == 0)
+				{
+					NetWifi w;
+					if (NetConfigReadWifi(&w) == WifiCfg::Ok)
+						WifiConnectTo(w);
+					memset(w.password, 0, sizeof w.password);
+				}
+				else if (a == 1 && Confirm("Forget network", NetSavedSsid(), "Disconnect and forget it?"))
+				{
+					char why[40];
+					if (!NetConfigSaveWifi(nullptr, nullptr, why, sizeof why))
+						Notice("Not saved", "Cannot write /apple/network.cfg:", why);
+					WifiForget();
+				}
+				break;
+			}
+			case NET_API:
+				if (!DebugSetEnabled(!DebugEnabled()))
+					Notice("Not saved", "Cannot write /apple/network.cfg.", nullptr);
+				break;
+		}
+	}
+}
+
 // Machine model. Switching saves the choice and the mounted disks in NVS and
 // restarts the ESP32, so memory is laid out from scratch for the new model;
 // Setup() mounts the disks again.
@@ -913,19 +1152,26 @@ void Supervisor::MachineMenu()
 		Notice("Not saved", "Cannot write settings (NVS).", nullptr);
 		return;
 	}
+	snprintf(msg, sizeof(msg), "Restarting as %s...", GetMachineProfile(id).name);
+	RestartBoard(msg);
+}
+
+// The disks that are in the drives come back after the restart, mounted
+// again by Setup(); the menu's settings are saved first.
+void Supervisor::RestartBoard(const char* msg)
+{
 	Settings::SaveDisk(0, machine->device.GetDiskName(0).c_str());
 	Settings::SaveDisk(1, machine->device.GetDiskName(1).c_str());
 	Settings::SaveHardDisk(machine->device.hdd7.ImageName());
 	SaveSettings();
 
 	fabgl::Canvas& cv = Canvas;
-	DrawFrame(cv, "Machine", "");
-	snprintf(msg, sizeof(msg), "Restarting as %s...", GetMachineProfile(id).name);
+	DrawFrame(cv, "Restart", "");
 	cv.setBrushColor(T_BG);
 	cv.setPenColor(T_YELLOW);
-	TextCentered(cv, &fabgl::FONT_8x14, BOX_X, BOX_W, 92, msg);
+	TextCentered(cv, SUP_FONT, BOX_X, BOX_W, 96, msg, true);
 	cv.waitCompletion();
-	Trace("menu: restarting as %s\n", GetMachineProfile(id).name);
+	Trace("menu: %s\n", msg);
 	plat::delayMs(400);                       // long enough to read
 	Bootloader::Restart();                   // back into this app, not the boot menu
 }

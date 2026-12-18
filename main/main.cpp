@@ -28,6 +28,7 @@
 #include "../src/Version.h"
 #include "../src/AppleII/FramePacer.h"
 #include "../src/Platform/Platform.h"
+#include "../src/Net/Network.h"
 #include <esp_heap_caps.h>
 #include <esp_timer.h>
 #include <string>
@@ -44,6 +45,18 @@ VGA *vga;
 Apple2Machine *machine;
 Supervisor *supervisor;
 static FramePacer pacer;
+
+// Internal RAM at one point of the boot: what is free, the largest block
+// (what WiFi and the DMA buffers actually need) and the DMA-capable part.
+static void LogHeap(const char* where)
+{
+    const uint32_t in = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+    plat::console::printf("[heap] %-10s internal %6u largest %6u dma %6u iram32 %6u\n", where,
+                  (unsigned)heap_caps_get_free_size(in),
+                  (unsigned)heap_caps_get_largest_free_block(in),
+                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_DMA),
+                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_32BIT | MALLOC_CAP_EXEC));
+}
 
 static void ListDir(const char* path)
 {
@@ -72,6 +85,7 @@ static void Setup()
     plat::begin();
     plat::console::printf("\nESP32-AppleII v%s (%s build)\n", FW_VERSION_STR, Bootloader::TargetName());
     plat::console::printf("PSRAM: %u bytes\n", (unsigned)heap_caps_get_total_size(MALLOC_CAP_SPIRAM));
+    LogHeap("start");
 
     if (plat::storage::mount())
         ListDir("/");
@@ -85,6 +99,7 @@ static void Setup()
     // At 4 bits per pixel the framebuffer is the same 64K of internal RAM
     // the old 320x200 8-bit one took.
     DisplayController.setResolution(VGA_640x240_60Hz, 640, 200);
+    LogHeap("vga");
 
     // Print VGA timing and resolution diagnostics
     plat::console::println("\n=== FabGL Video Mode Diagnostics ===");
@@ -114,6 +129,7 @@ static void Setup()
     const KeyboardLayoutProfile* kbd =
         ApplyKeyboardLayout(Settings::LoadKeyboard(KEYBOARD_LAYOUT_US), keyboard_ptr);
     plat::console::printf("[kbd] layout: %s\n", kbd->name);
+    LogHeap("ps2");
 
     // Machine model from NVS. A model with no built-in ROM can only boot when
     // its ROMs are on the card; otherwise fall back to the ][+ and say why.
@@ -136,6 +152,7 @@ static void Setup()
 
     DEBUG_PRINTLN("===> INIT Machine");
     machine->InitMachine();
+    LogHeap("machine");
     // speed as the user last left it; a measurement build runs flat out
     // unless built with -DPERF_SPEED=0 (1X)
 #if PERF_TRACE
@@ -195,6 +212,13 @@ static void Setup()
         plat::console::println("[emu] no RAM for the emulation task: running in app_main() on core 1");
         emulationInMain = true;
     }
+    LogHeap("task");
+
+    // WiFi and the HTTP API, with Network On in /apple/network.cfg. Last:
+    // the driver takes what internal RAM the machine left. The menu serves
+    // API requests while it waits for a key.
+    SupUI::idleHook = DebugService;
+    NetworkBegin(machine);
 }
 
 int frame = 0;
@@ -269,6 +293,23 @@ static void RunFrame()
 {
     bool drew = true;
     bool paced = false;
+    DebugService();                      // the HTTP API's request, if one waits
+    // POST /api/pause: the machine stands still; the picture follows what the
+    // API writes, typed keys wait in the queue, and F1 still opens the menu
+    if (DebugPaused() && !supervisor->Requested())
+    {
+        machine->device.UpdateInput();
+        if (machine->device.supervisorRequested)
+        {
+            machine->device.supervisorRequested = false;
+            supervisor->Open();
+        }
+        machine->Render(vga, frame);
+        plat::delayMs(10);
+        fpsMillis = plat::millis();
+        fpscount = 0;
+        return;
+    }
     if (SupUI::debugOn && machine->device.SerialSlot() == 0 && plat::console::available() && SerialMenuKey())
         supervisor->Open();
     if (supervisor->Requested())
@@ -276,7 +317,9 @@ static void RunFrame()
         // The menu draws in the Apple's palette over the Apple's picture:
         // make sure both are on screen, even on the very first frame.
         machine->Render(vga, frame);
+        DebugMenuOpen(true);
         supervisor->Run();               // returns when the menu is closed
+        DebugMenuOpen(false);
         // a new schedule, rather than catching up on the time in the menu
         pacer.SetSpeed((FramePacer::Speed)machine->device.speedMode);
         fpsMillis = plat::millis();
@@ -335,6 +378,12 @@ static void RunFrame()
              (unsigned)heap_caps_get_total_size(MALLOC_CAP_INTERNAL));
         LOGF("PSRam : %u / %u\n", (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
              (unsigned)heap_caps_get_total_size(MALLOC_CAP_SPIRAM));
+        if (Log::On())
+        {
+            LogHeap("running");
+            plat::console::printf("[heap] emulation stack unused %u bytes\n",
+                          (unsigned)uxTaskGetStackHighWaterMark(NULL));
+        }
     }
 
     // FPS counts frames actually drawn; speed is emulated cycles against a
@@ -372,6 +421,7 @@ static void EmulationTask(void*)
     for (;;)
         RunFrame();
 }
+
 
 extern "C" void app_main()
 {

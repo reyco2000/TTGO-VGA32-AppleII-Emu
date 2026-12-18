@@ -44,8 +44,9 @@
 #define T_BLUE    fabgl::RGB888(0, 160, 223)     // Pantone 299
 
 // Layout, in framebuffer pixels: 640x200, each line drawn twice on a 640x480
-// signal, so a pixel is twice as tall as it is wide. Text is drawn at double
-// width, 16 pixels a character (12 for hints).
+// signal, so a pixel is twice as tall as it is wide. Text is the 8x8 font,
+// 8 pixels a character (the 80-column look); titles and tile labels draw it
+// at double width, 16 pixels a character.
 #define SUP_SCREEN_W 640
 #define SUP_SCREEN_H 200
 #define BOX_X      48
@@ -56,7 +57,9 @@
 #define TITLE_Y    (BOX_Y + 12)
 #define HEAD_Y     (BOX_Y + 30)            // first line under the title
 #define HINT_Y     (BOX_Y + BOX_H - 20)    // key hints, above the bottom stripes
-#define MENU_ROW_H 16                      // menus: 8x14 font
+#define SUP_FONT   (&fabgl::FONT_8x8)      // every piece of text
+#define CHAR_W     8                       // SUP_FONT, normal width
+#define MENU_ROW_H 16                      // menus: tall enough for an icon
 #define LIST_ROW_H 9                       // long file lists: 8x8 font
 #define LIST_X     (BOX_X + 8)
 #define LIST_W     (BOX_W - 28)
@@ -79,25 +82,38 @@ enum Icon
 {
 	ICON_NONE, ICON_DISK, ICON_HDD, ICON_SETUP, ICON_RESET, ICON_ABOUT,
 	ICON_RESUME, ICON_MACHINE, ICON_KEYBOARD, ICON_SERIAL, ICON_CAPTURE,
-	ICON_SPEED, ICON_SPIDER, ICON_JOYSTICK
+	ICON_SPEED, ICON_SPIDER, ICON_JOYSTICK, ICON_WIFI, ICON_FOLDER, ICON_FLOPPY, ICON_HDIMAGE
 };
 
 extern bool debugOn;         // gates Trace and the serial keys
 extern bool serialKeys;      // false while the Super Serial Card owns the port
 extern bool closeAll;        // F1 pressed: leave every menu level
+// Called while the menu waits for a key, every 10 ms: the HTTP API's
+// requests are served from there while the menu is open.
+extern void (*idleHook)();
+// The palette the menu draws in (the screenshot of an open menu uses it)
+extern const uint8_t menuPalette[16][3];
 
 void   Begin(fabgl::Keyboard* keyboard);     // on opening the menu: palette, keys
 void   TracePixels();                        // palette indices on screen, for checking
 void   FlushSerialKeys();                    // when the serial keys are switched on
 SupKey WaitKey();                            // blocks until a key the menu knows
+// The same, and also: a printable key or Backspace (8) into *ascii with
+// K_NONE (when ascii is given); K_NONE after timeoutMs (0: never).
+SupKey WaitKeyEx(int* ascii, uint32_t timeoutMs);
+// Set by a list whose rows change by themselves (WiFi status): RunList asks
+// it four times a second and repaints when it returns true.
+extern bool (*listChanged)();
 void   Trace(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 
 bool Same(fabgl::RGB888 a, fabgl::RGB888 b);
 void FillBox(fabgl::Canvas& cv, fabgl::RGB888 c, int x1, int y1, int x2, int y2);
-// pen and brush are the caller's; the glyphs fill their background
-void Text(fabgl::Canvas& cv, const fabgl::FontInfo* font, int x, int y, const char* s);
-int  TextW(const fabgl::FontInfo* font, const char* s);
-void TextCentered(fabgl::Canvas& cv, const fabgl::FontInfo* font, int x, int w, int y, const char* s);
+// pen and brush are the caller's; the glyphs fill their background. wide:
+// double width, for titles.
+void Text(fabgl::Canvas& cv, const fabgl::FontInfo* font, int x, int y, const char* s, bool wide = false);
+int  TextW(const fabgl::FontInfo* font, const char* s, bool wide = false);
+void TextCentered(fabgl::Canvas& cv, const fabgl::FontInfo* font, int x, int w, int y, const char* s,
+                  bool wide = false);
 
 void DrawFrame(fabgl::Canvas& cv, const char* title, const char* hint);
 void DrawRowAt(fabgl::Canvas& cv, int x, int y, int w, int textOff, bool compact,
@@ -112,11 +128,19 @@ void DrawSmallIcon(fabgl::Canvas& cv, int icon, int x, int y,
 void DrawBigIcon(fabgl::Canvas& cv, int icon, int x, int y,
                  fabgl::RGB888 fg, fabgl::RGB888 bg, bool grey = false);
 
+// The CoCo3 emulator's file list icons, ICON_FOLDER, ICON_FLOPPY and
+// ICON_HDIMAGE: 16x12 cells, or 16x8 for a compact list row, with plain
+// rows left out.
+void DrawListIcon(fabgl::Canvas& cv, int icon, int x, int y, bool compact);
+
 // Small window over the current screen: up to two message lines, then the
 // options. Returns the chosen option, or -1 on Esc/F1. The caller redraws.
 int  Popup(const char* title, const char* msg1, const char* msg2, int count, RowFn rowFn, int selected);
 bool Confirm(const char* title, const char* msg1, const char* msg2);   // No first
 void Notice(const char* title, const char* msg1, const char* msg2);    // one OK row
+// A line of text typed into buf (max characters, NUL after them), shown as
+// stars when secret. True on Enter, false on Esc or F1. The caller redraws.
+bool TextInput(const char* title, const char* prompt, char* buf, size_t max, bool secret);
 
 // One menu level with an icon on every row. Returns the chosen index, or -1
 // on Esc; F1 also returns -1 and sets closeAll. header, if given, draws above

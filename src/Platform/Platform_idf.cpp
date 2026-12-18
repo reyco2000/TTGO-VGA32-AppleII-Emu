@@ -28,6 +28,7 @@
 #include "driver/gptimer.h"
 #include "driver/sdspi_host.h"
 #include "driver/spi_common.h"
+#include "esp_heap_caps.h"
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "esp_vfs_fat.h"
@@ -49,11 +50,40 @@ static fabgl::UARTStream uart;
 namespace plat
 {
 
+// The log ring: every line printed, 4K in PSRAM, for the HTTP API. Taken in
+// begin(); until then, or without PSRAM, lines go to the port only.
+static const size_t LOG_RING = 4096;
+static struct
+{
+	portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
+	char* buf = nullptr;
+	size_t head = 0;                 // where the next byte goes
+	bool wrapped = false;
+} logRing;
+
+static void RingAdd(const char* s, size_t n)
+{
+	if (!logRing.buf)
+		return;
+	portENTER_CRITICAL(&logRing.lock);
+	for (size_t i = 0; i < n; i++)
+	{
+		logRing.buf[logRing.head] = s[i];
+		if (++logRing.head == LOG_RING)
+		{
+			logRing.head = 0;
+			logRing.wrapped = true;
+		}
+	}
+	portEXIT_CRITICAL(&logRing.lock);
+}
+
 void begin()
 {
 	// A big receive buffer: the Super Serial Card takes one byte per frame
 	// out of it, so a burst typed or pasted at the other end has to wait here.
 	uart.begin(0, 115200, -1, -1, 1024);
+	logRing.buf = (char*)heap_caps_malloc(LOG_RING, MALLOC_CAP_SPIRAM);
 
 	gpio_reset_pin(PIN_SPEAKER);
 	gpio_set_direction(PIN_SPEAKER, GPIO_MODE_OUTPUT);
@@ -177,6 +207,36 @@ void restart()
 
 namespace console
 {
+size_t logCopy(char* out, size_t n)
+{
+	if (n == 0)
+		return 0;
+	size_t w = 0;
+	if (logRing.buf)
+	{
+		portENTER_CRITICAL(&logRing.lock);
+		size_t have = logRing.wrapped ? LOG_RING : logRing.head;
+		size_t take = have < n - 1 ? have : n - 1;
+		size_t from = (logRing.head + LOG_RING - take) % LOG_RING;
+		for (; w < take; w++)
+			out[w] = logRing.buf[(from + w) % LOG_RING];
+		portEXIT_CRITICAL(&logRing.lock);
+	}
+	out[w] = 0;
+	return w;
+}
+
+void ringPrintf(const char* fmt, ...)
+{
+	char line[256];
+	va_list ap;
+	va_start(ap, fmt);
+	int n = vsnprintf(line, sizeof(line), fmt, ap);
+	va_end(ap);
+	if (n > 0)
+		RingAdd(line, n < (int)sizeof(line) ? n : sizeof(line) - 1);
+}
+
 void printf(const char* fmt, ...)
 {
 	char line[256];
@@ -188,9 +248,11 @@ void printf(const char* fmt, ...)
 		return;
 	if (n < (int)sizeof(line))
 	{
+		RingAdd(line, n);
 		uart.write((const uint8_t*)line, n);
 		return;
 	}
+	RingAdd(line, sizeof(line) - 1);
 	// longer than most: paths can be
 	char* big = (char*)malloc(n + 1);
 	if (!big)
@@ -207,6 +269,8 @@ void printf(const char* fmt, ...)
 
 void println(const char* s)
 {
+	RingAdd(s, strlen(s));
+	RingAdd("\n", 1);
 	uart.write((const uint8_t*)s, strlen(s));
 	uart.write((const uint8_t*)"\r\n", 2);
 }
@@ -353,7 +417,9 @@ bool mount()
 
 File open(const char* path, const char* mode)
 {
-	int flags = mode[0] == 'a' ? O_WRONLY | O_CREAT | O_APPEND : strchr(mode, '+') ? O_RDWR : O_RDONLY;
+	int flags = mode[0] == 'a' ? O_WRONLY | O_CREAT | O_APPEND
+	          : mode[0] == 'w' ? O_WRONLY | O_CREAT | O_TRUNC
+	          : strchr(mode, '+') ? O_RDWR : O_RDONLY;
 	int fd = ::open(Full(path).c_str(), flags, 0666);
 	return fd < 0 ? File() : File(new File::Impl{fd});
 }
@@ -371,6 +437,8 @@ bool exists(const char* path)
 }
 
 bool mkdir(const char* path) { return ::mkdir(Full(path).c_str(), 0777) == 0; }
+bool remove(const char* path) { return ::unlink(Full(path).c_str()) == 0; }
+bool rename(const char* from, const char* to) { return ::rename(Full(from).c_str(), Full(to).c_str()) == 0; }
 }
 
 }
