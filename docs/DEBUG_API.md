@@ -8,7 +8,7 @@ There is no password and no encryption. Turn it on only on a network you trust.
 
 ## Turning it on
 
-In the F1 menu, **Setup > Network**:
+In the F1 menu, **Network** tile of the F1 menu:
 
 1. **Network**: turn it **ON**. The board restarts, and WiFi starts with it from then on.
 2. **WiFi**: press Enter to scan, pick your network, then type its password and press Enter. The row then shows the board's IP address.

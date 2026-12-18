@@ -29,6 +29,7 @@ struct SupEntry
 {
 	char name[SUP_NAME_LEN];
 	bool isDir;
+	bool isHardDisk;     // a hard disk image (ICON_HDIMAGE), found once by ScanDir
 };
 
 // Tiled menu over the paused Apple picture: disks, setup, reset, about

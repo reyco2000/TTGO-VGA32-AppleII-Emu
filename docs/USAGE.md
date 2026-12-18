@@ -122,7 +122,7 @@ The Apple II character set has no accented letters, so a layout cannot make them
 
 ## WiFi and the HTTP API
 
-The board can join your WiFi network and serve an HTTP API for programs and AI assistants to drive the Apple: read and write memory and registers, type keys, mount disks, take screenshots. In **F1 > Setup > Network**:
+The board can join your WiFi network and serve an HTTP API for programs and AI assistants to drive the Apple: read and write memory and registers, type keys, mount disks, take screenshots. In **F1 > Network**:
 
 - **Network** turns WiFi on or off. It takes effect at a restart, which the menu offers to do. With Network off, WiFi uses no memory at all.
 - **WiFi** scans for networks. Pick yours, type the password (shown as stars) and press **Enter**. The row then shows the connection, and then the board's IP address. **Other network...** at the end of the list is for a network that hides its name.

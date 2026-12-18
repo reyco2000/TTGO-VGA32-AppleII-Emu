@@ -225,21 +225,21 @@ void FillBox(fabgl::Canvas& cv, fabgl::RGB888 c, int x1, int y1, int x2, int y2)
 	cv.fillRectangle(x1, y1, x2, y2);
 }
 
-void Text(fabgl::Canvas& cv, const fabgl::FontInfo* font, int x, int y, const char* s)
+void Text(fabgl::Canvas& cv, const fabgl::FontInfo* font, int x, int y, const char* s, bool wide)
 {
 	cv.selectFont(font);
-	cv.setGlyphOptions(fabgl::GlyphOptions().FillBackground(true).DoubleWidth(1));
+	cv.setGlyphOptions(fabgl::GlyphOptions().FillBackground(true).DoubleWidth(wide ? 1 : 0));
 	cv.drawText(x, y, s);
 }
 
-int TextW(const fabgl::FontInfo* font, const char* s)
+int TextW(const fabgl::FontInfo* font, const char* s, bool wide)
 {
-	return (int)strlen(s) * font->width * 2;
+	return (int)strlen(s) * font->width * (wide ? 2 : 1);
 }
 
-void TextCentered(fabgl::Canvas& cv, const fabgl::FontInfo* font, int x, int w, int y, const char* s)
+void TextCentered(fabgl::Canvas& cv, const fabgl::FontInfo* font, int x, int w, int y, const char* s, bool wide)
 {
-	Text(cv, font, x + (w - TextW(font, s)) / 2, y, s);
+	Text(cv, font, x + (w - TextW(font, s, wide)) / 2, y, s, wide);
 }
 
 // the six bands of the Apple logo
@@ -263,9 +263,9 @@ void DrawFrame(fabgl::Canvas& cv, const char* title, const char* hint)
 
 	cv.setBrushColor(T_BG);
 	cv.setPenColor(T_TEXT);
-	TextCentered(cv, &fabgl::FONT_8x14, BOX_X, BOX_W, TITLE_Y, title);
+	TextCentered(cv, SUP_FONT, BOX_X, BOX_W, TITLE_Y + 2, title, true);
 	cv.setPenColor(T_DIM);
-	TextCentered(cv, &fabgl::FONT_6x8, BOX_X, BOX_W, HINT_Y, hint);
+	TextCentered(cv, SUP_FONT, BOX_X, BOX_W, HINT_Y, hint);
 }
 
 // One line: label on the left starting at x+textOff, value on the right. The
@@ -276,9 +276,10 @@ void DrawRowAt(fabgl::Canvas& cv, int x, int y, int w, int textOff, bool compact
                const Row& r, bool hl, fabgl::RGB888 bg)
 {
 	int h = compact ? LIST_ROW_H : MENU_ROW_H;
-	const fabgl::FontInfo* font = compact ? &fabgl::FONT_8x8 : &fabgl::FONT_8x14;
-	int cols = (w - textOff - 8) / 16;
-	if (cols > 31) cols = 31;
+	const fabgl::FontInfo* font = SUP_FONT;
+	char text[48];
+	int cols = (w - textOff - 8) / CHAR_W;
+	if (cols > (int)sizeof(text) - 1) cols = sizeof(text) - 1;
 
 	bool onWhite = Same(bg, T_TEXT);
 	fabgl::RGB888 fg = onWhite ? T_INK : T_TEXT;
@@ -307,7 +308,6 @@ void DrawRowAt(fabgl::Canvas& cv, int x, int y, int w, int textOff, bool compact
 	}
 	int lroom = cols - (vlen ? vlen + 1 : 0);
 
-	char text[32];
 	cv.setBrushColor(bg);
 	cv.setPenColor(fg);
 	if (lroom > 0)
@@ -319,7 +319,7 @@ void DrawRowAt(fabgl::Canvas& cv, int x, int y, int w, int textOff, bool compact
 	{
 		FitName(text, vlen, r.value);
 		cv.setPenColor(valueFg);
-		Text(cv, font, x + textOff + (cols - vlen) * 16, ty, text);
+		Text(cv, font, x + textOff + (cols - vlen) * CHAR_W, ty, text);
 	}
 }
 
@@ -350,6 +350,97 @@ static void IDisc(fabgl::Canvas& cv, fabgl::RGB888 c, int cx, int cy, int h)
 {
 	cv.setBrushColor(c);
 	cv.fillEllipse(cx, cy, h * 12 / 5, h);
+}
+
+// The CoCo3 emulator's list icons (its tools/icons/small/*.png), one
+// character a cell: k black, w white, d light grey, g grey, y yellow,
+// o orange, r red, b blue, e green; '.' is left as it is. A compact row has
+// room for 8 of the 12 rows: compact[] says which.
+struct CellIcon
+{
+	char rows[12][17];
+	uint8_t compact[8];
+};
+
+static const CellIcon cellIcons[3] =
+{
+	{   // folder
+		{
+			"................",
+			".kkkkkk.........",
+			".kyyyyk.........",
+			".kkkkkkkkkkkkkk.",
+			".kwwwwwwwwwwwwk.",
+			".kyyyyyyyyyyyyk.",
+			".kyyyyyyyyyyyyk.",
+			".kyyyyyyyyyyyyk.",
+			".kyyyyyyyyyyyyk.",
+			".kooooooooooook.",
+			".kkkkkkkkkkkkkk.",
+			"................",
+		},
+		{ 1, 2, 3, 4, 5, 6, 9, 10 },
+	},
+	{   // floppy: label, hub, head slot
+		{
+			".kkkkkkkkkkkkkk.",
+			".kddrrrrrrrrddk.",
+			".kdgwwwwwwwwgk..",
+			".kdgwbbbbbwwgk..",
+			".kdgggggggggggk.",
+			".kdgggwdddggggk.",
+			".kdgkgdkkdggggk.",
+			".kdgggddddggggk.",
+			".kdgggggggggggk.",
+			".kdggggkkgggggk.",
+			".kdggggoygggggk.",
+			".kkkkkkkkkkkkkk.",
+		},
+		{ 0, 1, 2, 3, 5, 6, 9, 11 },
+	},
+	{   // hard disk: drive with its platters showing, a green light
+		{
+			"................",
+			"................",
+			"kkkkkkkkkkkkkkkk",
+			"kwwwwwwwwwwwwwwk",
+			"kdddggggdddddddk",
+			"kddggddggddddddk",
+			"kdggdkydggdddddk",
+			"kddggddyydddeedk",
+			"kdddggggdyydeedk",
+			"kddddddddddddddk",
+			"kggggggggggggggk",
+			"................",
+		},
+		{ 2, 3, 4, 5, 6, 7, 8, 10 },
+	},
+};
+
+void DrawListIcon(fabgl::Canvas& cv, int icon, int x, int y, bool compact)
+{
+	// in flash data, not the literal pool (see RunList)
+	static const char inks[] = "kwdgyorbe";
+	static const fabgl::RGB888 ink[9] =
+		{ T_INK, T_TEXT, T_DIM, T_GREY, T_YELLOW, T_ORANGE, T_RED, T_BLUE, T_GREEN };
+	int which = icon == ICON_FLOPPY ? 1 : icon == ICON_HDIMAGE ? 2 : 0;
+	const CellIcon& ic = cellIcons[which];
+	int n = compact ? 8 : 12;
+	for (int i = 0; i < n; i++)
+	{
+		const char* r = ic.rows[compact ? ic.compact[i] : i];
+		for (int c = 0; c < 16; )
+		{
+			char ch = r[c];
+			int end = c + 1;
+			while (end < 16 && r[end] == ch)
+				end++;
+			const char* k = ch != '.' ? strchr(inks, ch) : nullptr;
+			if (k)
+				IBox(cv, ink[k - inks], x, y, c, i, end - 1, i);
+			c = end;
+		}
+	}
 }
 
 void DrawSmallIcon(fabgl::Canvas& cv, int icon, int x, int y,
@@ -399,6 +490,11 @@ void DrawSmallIcon(fabgl::Canvas& cv, int icon, int x, int y,
 			IBox(cv, T_TEXT, x, y, 5, 1, 10, 10);
 			for (int l = 0; l < 3; l++)
 				IBox(cv, T_GREY, x, y, 6, 3 + l * 3, 9, 3 + l * 3);
+			break;
+		case ICON_FOLDER:
+		case ICON_FLOPPY:
+		case ICON_HDIMAGE:
+			DrawListIcon(cv, icon, x, y, false);
 			break;
 		case ICON_WIFI:         // signal bars, rising left to right
 			for (int b = 0; b < 4; b++)
@@ -475,6 +571,10 @@ void DrawBigIcon(fabgl::Canvas& cv, int icon, int x, int y,
 			IBox(cv, T_TEXT, x, y, 14, 5, 17, 7);
 			IBox(cv, T_TEXT, x, y, 14, 10, 17, 20);
 			break;
+		case ICON_WIFI:         // signal bars, rising left to right
+			for (int b = 0; b < 4; b++)
+				IBox(cv, b < 3 ? T_GREEN : fg, x, y, 3 + b * 7, 18 - b * 5, 7 + b * 7, 24);
+			break;
 		case ICON_RESUME:       // play triangle
 			for (int r = -11; r <= 11; r++)
 			{
@@ -514,7 +614,7 @@ int Popup(const char* title, const char* msg1, const char* msg2, int count, RowF
 	FillBox(cv, T_ACCENT, x + 4, y + 2, x + POPUP_W - 5, y + POPUP_TITLE_H + 1);
 	cv.setBrushColor(T_ACCENT);
 	cv.setPenColor(T_TEXT);
-	TextCentered(cv, &fabgl::FONT_8x14, x, POPUP_W, y + 4, title);
+	TextCentered(cv, SUP_FONT, x, POPUP_W, y + 6, title, true);
 
 	int ry = y + POPUP_TITLE_H + 8;
 	cv.setBrushColor(T_TEXT);
@@ -523,9 +623,9 @@ int Popup(const char* title, const char* msg1, const char* msg2, int count, RowF
 	{
 		if (!msgs[i][0])
 			continue;
-		char text[28];
-		FitName(text, 27, msgs[i]);
-		TextCentered(cv, &fabgl::FONT_8x8, x, POPUP_W, ry, text);
+		char text[56];
+		FitName(text, (POPUP_W - 32) / CHAR_W, msgs[i]);
+		TextCentered(cv, SUP_FONT, x, POPUP_W, ry, text);
 		ry += 10;
 		Trace("popup: %s: %s\n", title, text);
 	}
@@ -665,7 +765,7 @@ bool TextInput(const char* title, const char* prompt, char* buf, size_t max, boo
 	const int h = POPUP_TITLE_H + 8 + 10 + 6 + 18 + 6 + 10 + 8;
 	const int x = (SUP_SCREEN_W - POPUP_W) / 2, y = (SUP_SCREEN_H - h) / 2;
 	const int fieldY = y + POPUP_TITLE_H + 8 + 16;
-	const int shown = (POPUP_W - 32) / 16 - 1;        // characters that fit, with the cursor
+	const int shown = (POPUP_W - 32) / CHAR_W - 1;    // characters that fit, with the cursor
 
 	FillBox(cv, T_TEXT, x, y, x + POPUP_W - 1, y + h - 1);
 	cv.setPenColor(T_ACCENT);
@@ -674,12 +774,12 @@ bool TextInput(const char* title, const char* prompt, char* buf, size_t max, boo
 	FillBox(cv, T_ACCENT, x + 4, y + 2, x + POPUP_W - 5, y + POPUP_TITLE_H + 1);
 	cv.setBrushColor(T_ACCENT);
 	cv.setPenColor(T_TEXT);
-	TextCentered(cv, &fabgl::FONT_8x14, x, POPUP_W, y + 4, title);
+	TextCentered(cv, SUP_FONT, x, POPUP_W, y + 6, title, true);
 	cv.setBrushColor(T_TEXT);
 	cv.setPenColor(T_INK);
-	TextCentered(cv, &fabgl::FONT_8x8, x, POPUP_W, y + POPUP_TITLE_H + 8, prompt);
+	TextCentered(cv, SUP_FONT, x, POPUP_W, y + POPUP_TITLE_H + 8, prompt);
 	cv.setPenColor(T_ACCENT);
-	TextCentered(cv, &fabgl::FONT_8x8, x, POPUP_W, fieldY + 24, "ENTER OK   ESC Cancel   BKSP Erase");
+	TextCentered(cv, SUP_FONT, x, POPUP_W, fieldY + 22, "ENTER OK   ESC Cancel   BKSP Erase");
 
 	size_t len = strlen(buf);
 	for (;;)
@@ -692,10 +792,10 @@ bool TextInput(const char* title, const char* prompt, char* buf, size_t max, boo
 			view[n++] = secret ? '*' : buf[i];
 		view[n++] = '_';
 		view[n] = 0;
-		FillBox(cv, T_BG, x + 12, fieldY - 3, x + POPUP_W - 13, fieldY + 16);
+		FillBox(cv, T_BG, x + 12, fieldY - 3, x + POPUP_W - 13, fieldY + 12);
 		cv.setBrushColor(T_BG);
 		cv.setPenColor(T_TEXT);
-		Text(cv, &fabgl::FONT_8x14, x + 16, fieldY, view);
+		Text(cv, SUP_FONT, x + 16, fieldY + 1, view);
 		cv.waitCompletion();
 
 		int ch;

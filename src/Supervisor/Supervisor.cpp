@@ -66,11 +66,11 @@ Supervisor::Supervisor(Apple2Machine* m)
 #define TILE_PITCH_X 176
 #define TILE_PITCH_Y 68
 #define TILE_COLS    3
-#define TILE_COUNT   5
+#define TILE_COUNT   6
 
-enum { TILE_DISKS, TILE_SETUP, TILE_RESET, TILE_ABOUT, TILE_RESUME };
-static const char* const tileLabels[TILE_COUNT] = { "Disks", "Setup", "Reset", "About", "Resume" };
-static const uint8_t tileIcons[TILE_COUNT] = { ICON_DISK, ICON_SETUP, ICON_RESET, ICON_ABOUT, ICON_RESUME };
+enum { TILE_DISKS, TILE_SETUP, TILE_NETWORK, TILE_RESET, TILE_ABOUT, TILE_RESUME };
+static const char* const tileLabels[TILE_COUNT] = { "Disks", "Setup", "Network", "Reset", "About", "Resume" };
+static const uint8_t tileIcons[TILE_COUNT] = { ICON_DISK, ICON_SETUP, ICON_WIFI, ICON_RESET, ICON_ABOUT, ICON_RESUME };
 
 static void DrawTile(fabgl::Canvas& cv, int idx, bool selected)
 {
@@ -90,7 +90,7 @@ static void DrawTile(fabgl::Canvas& cv, int idx, bool selected)
 
 	cv.setBrushColor(bg);
 	cv.setPenColor(fg);
-	TextCentered(cv, &fabgl::FONT_8x14, x, TILE_W, y + 42, tileLabels[idx]);
+	TextCentered(cv, SUP_FONT, x, TILE_W, y + 44, tileLabels[idx], true);
 }
 
 // frame and every tile: the main menu's first paint, and what a popup that
@@ -175,6 +175,7 @@ void Supervisor::Run()
 		{
 			case TILE_DISKS: DiskMenu(); break;
 			case TILE_SETUP: SetupMenu(); break;
+			case TILE_NETWORK: NetworkMenu(); break;
 			case TILE_RESET:
 			{
 				char msg[40];
@@ -315,7 +316,7 @@ void Supervisor::AboutScreen()
 	int y = TITLE_Y + 32;
 	cv.setPenColor(T_TEXT);
 	for (unsigned i = 0; i < sizeof(lines) / sizeof(lines[0]); i++, y += 11)
-		TextCentered(cv, &fabgl::FONT_6x8, BOX_X, BOX_W, y, lines[i]);
+		TextCentered(cv, SUP_FONT, BOX_X, BOX_W, y, lines[i]);
 	y += 1;
 	FillBox(cv, T_ACCENT, BOX_X + 48, y, BOX_X + BOX_W - 49, y);
 	y += 4;
@@ -366,7 +367,7 @@ void Supervisor::AboutScreen()
 #define DRIVE_BTN_W     168
 #define DRIVE_BTN_H     36
 #define DRIVE_BTN_PITCH 176
-#define DRIVE_NAME_COLS 12               // 6x8 font at double width
+#define DRIVE_NAME_COLS 18               // (DRIVE_BTN_W - 20) / CHAR_W
 #define DISK_LIST_Y     (HEAD_Y + DRIVE_BTN_H + 4)
 #define DISK_LIST_ROWS  ((HINT_Y - 4 - DISK_LIST_Y) / LIST_ROW_H)
 
@@ -422,8 +423,17 @@ void Supervisor::ScanDir()
 			continue;
 		if (!e.isDir && DskImage::TypeFromPath(e.name) == DskImage::IMAGE_NONE)
 			continue;
-		strcpy(entries[entryCount].name, e.name);
-		entries[entryCount].isDir = e.isDir;
+		SupEntry& se = entries[entryCount];
+		strcpy(se.name, e.name);
+		se.isDir = e.isDir;
+		se.isHardDisk = false;
+		if (!e.isDir)
+		{
+			// a .po is a floppy or a hard disk by its size: opened here, once
+			char path[SUP_PATH_LEN];
+			snprintf(path, sizeof(path), AtRoot() ? "/%s" : "%s/%s", AtRoot() ? e.name : curPath, e.name);
+			se.isHardDisk = HardDiskCard::IsHardDiskImage(path);
+		}
 		entryCount++;
 	}
 
@@ -484,7 +494,7 @@ void Supervisor::DrawDriveButton(int btn, bool focused)
 
 	cv.setBrushColor(bg);
 	cv.setPenColor(fg);
-	Text(cv, &fabgl::FONT_8x8, x + 52, y + 6, driveLabels[btn]);
+	Text(cv, SUP_FONT, x + 52, y + 6, driveLabels[btn], true);
 
 	char line1[DRIVE_NAME_COLS + 1], line2[DRIVE_NAME_COLS + 1];
 	if (mounted)
@@ -495,9 +505,9 @@ void Supervisor::DrawDriveButton(int btn, bool focused)
 		line2[0] = '\0';
 	}
 	cv.setPenColor(mounted ? fg : T_GREY);
-	Text(cv, &fabgl::FONT_6x8, x + 10, y + 17, line1);
+	Text(cv, SUP_FONT, x + 10, y + 17, line1);
 	if (line2[0])
-		Text(cv, &fabgl::FONT_6x8, x + 10, y + 26, line2);
+		Text(cv, SUP_FONT, x + 10, y + 26, line2);
 }
 
 void Supervisor::DrawListRow(int index, int top, bool hl)
@@ -506,7 +516,15 @@ void Supervisor::DrawListRow(int index, int top, bool hl)
 	row.value[0] = 0;
 	row.dim = false;
 	ListLabel(index, row.label, sizeof(row.label));
-	DrawRowAt(Canvas, LIST_X, DISK_LIST_Y + (index - top) * LIST_ROW_H, LIST_W, 8, true, row, hl, T_BG);
+	int y = DISK_LIST_Y + (index - top) * LIST_ROW_H;
+	DrawRowAt(Canvas, LIST_X, y, LIST_W, 44, true, row, hl, T_BG);   // after the 32-pixel icon
+	// as in the CoCo3 emulator: folders (and ".." above them) a folder, a
+	// hard disk image a drive, every other image a floppy
+	int e = AtRoot() ? index : index - 1;
+	int icon = ICON_FOLDER;
+	if (e >= 0 && !entries[e].isDir)
+		icon = entries[e].isHardDisk ? ICON_HDIMAGE : ICON_FLOPPY;
+	DrawListIcon(Canvas, icon, LIST_X + 6, y, true);
 }
 
 // the mount popup's rows: each floppy drive and what it holds, then Cancel
@@ -658,7 +676,7 @@ void Supervisor::DrawDisk()
 	{
 		cv.setBrushColor(T_BG);
 		cv.setPenColor(T_DIM);
-		Text(cv, &fabgl::FONT_8x8, LIST_X + 8, DISK_LIST_Y, listError);
+		Text(cv, SUP_FONT, LIST_X + 8, DISK_LIST_Y, listError);
 	}
 	DrawScrollbar(cv, DISK_LIST_Y, DISK_LIST_ROWS * LIST_ROW_H, diskTop, DISK_LIST_ROWS, count);
 }
@@ -777,7 +795,7 @@ void Supervisor::DiskMenu()
 //////////////////////////////////////////////////////////////////////////
 // Setup
 
-enum { SET_MACHINE, SET_KEYBOARD, SET_KEYSTICK, SET_SERIAL, SET_CAPTURE, SET_SPEED, SET_NETWORK, SET_DEBUG, SET_COUNT };
+enum { SET_MACHINE, SET_KEYBOARD, SET_KEYSTICK, SET_SERIAL, SET_CAPTURE, SET_SPEED, SET_DEBUG, SET_COUNT };
 
 static const char* const serialNames[3] = { "Not installed", "Slot 1 (printer)", "Slot 2 (modem)" };
 
@@ -815,13 +833,6 @@ static void SetupRow(int idx, Row& row)
 			strcpy(row.label, "Speed");
 			strcpy(row.value, popupMachine->device.speedMode == FramePacer::SPEED_MAX ? "MAX" : "1X");
 			break;
-		case SET_NETWORK:
-			strcpy(row.label, "Network");
-			if (NetRunning())
-				WifiStatusText(row.value, sizeof(row.value));
-			else
-				strcpy(row.value, NetSaved() ? "On at restart" : "Off");
-			break;
 		case SET_DEBUG:
 			strcpy(row.label, "Debug log");
 			strcpy(row.value, debugOn ? "ON" : "OFF");
@@ -832,7 +843,7 @@ static void SetupRow(int idx, Row& row)
 static int SetupIcon(int idx)
 {
 	static const uint8_t icons[SET_COUNT] =
-		{ ICON_MACHINE, ICON_KEYBOARD, ICON_JOYSTICK, ICON_SERIAL, ICON_CAPTURE, ICON_SPEED, ICON_WIFI, ICON_SPIDER };
+		{ ICON_MACHINE, ICON_KEYBOARD, ICON_JOYSTICK, ICON_SERIAL, ICON_CAPTURE, ICON_SPEED, ICON_SPIDER };
 	return icons[idx];
 }
 
@@ -866,7 +877,6 @@ void Supervisor::SetupMenu()
 				machine->device.speedMode =
 					machine->device.speedMode == FramePacer::SPEED_MAX ? FramePacer::SPEED_1X : FramePacer::SPEED_MAX;
 				break;
-			case SET_NETWORK:  NetworkMenu(); break;
 			case SET_DEBUG:
 				debugOn = !debugOn;          // saved when the menu closes
 				if (debugOn)
@@ -962,7 +972,7 @@ void Supervisor::JoinNetwork()
 	DrawFrame(cv, "WiFi", "ESC Cancel");
 	cv.setBrushColor(T_BG);
 	cv.setPenColor(T_YELLOW);
-	TextCentered(cv, &fabgl::FONT_8x14, BOX_X, BOX_W, 92, "Scanning...");
+	TextCentered(cv, SUP_FONT, BOX_X, BOX_W, 96, "Scanning...", true);
 	cv.waitCompletion();
 	if (!WifiScanStart())
 	{
@@ -1159,7 +1169,7 @@ void Supervisor::RestartBoard(const char* msg)
 	DrawFrame(cv, "Restart", "");
 	cv.setBrushColor(T_BG);
 	cv.setPenColor(T_YELLOW);
-	TextCentered(cv, &fabgl::FONT_8x14, BOX_X, BOX_W, 92, msg);
+	TextCentered(cv, SUP_FONT, BOX_X, BOX_W, 96, msg, true);
 	cv.waitCompletion();
 	Trace("menu: %s\n", msg);
 	plat::delayMs(400);                       // long enough to read

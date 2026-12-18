@@ -44,8 +44,9 @@
 #define T_BLUE    fabgl::RGB888(0, 160, 223)     // Pantone 299
 
 // Layout, in framebuffer pixels: 640x200, each line drawn twice on a 640x480
-// signal, so a pixel is twice as tall as it is wide. Text is drawn at double
-// width, 16 pixels a character (12 for hints).
+// signal, so a pixel is twice as tall as it is wide. Text is the 8x8 font,
+// 8 pixels a character (the 80-column look); titles and tile labels draw it
+// at double width, 16 pixels a character.
 #define SUP_SCREEN_W 640
 #define SUP_SCREEN_H 200
 #define BOX_X      48
@@ -56,7 +57,9 @@
 #define TITLE_Y    (BOX_Y + 12)
 #define HEAD_Y     (BOX_Y + 30)            // first line under the title
 #define HINT_Y     (BOX_Y + BOX_H - 20)    // key hints, above the bottom stripes
-#define MENU_ROW_H 16                      // menus: 8x14 font
+#define SUP_FONT   (&fabgl::FONT_8x8)      // every piece of text
+#define CHAR_W     8                       // SUP_FONT, normal width
+#define MENU_ROW_H 16                      // menus: tall enough for an icon
 #define LIST_ROW_H 9                       // long file lists: 8x8 font
 #define LIST_X     (BOX_X + 8)
 #define LIST_W     (BOX_W - 28)
@@ -79,7 +82,7 @@ enum Icon
 {
 	ICON_NONE, ICON_DISK, ICON_HDD, ICON_SETUP, ICON_RESET, ICON_ABOUT,
 	ICON_RESUME, ICON_MACHINE, ICON_KEYBOARD, ICON_SERIAL, ICON_CAPTURE,
-	ICON_SPEED, ICON_SPIDER, ICON_JOYSTICK, ICON_WIFI
+	ICON_SPEED, ICON_SPIDER, ICON_JOYSTICK, ICON_WIFI, ICON_FOLDER, ICON_FLOPPY, ICON_HDIMAGE
 };
 
 extern bool debugOn;         // gates Trace and the serial keys
@@ -105,10 +108,12 @@ void   Trace(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 
 bool Same(fabgl::RGB888 a, fabgl::RGB888 b);
 void FillBox(fabgl::Canvas& cv, fabgl::RGB888 c, int x1, int y1, int x2, int y2);
-// pen and brush are the caller's; the glyphs fill their background
-void Text(fabgl::Canvas& cv, const fabgl::FontInfo* font, int x, int y, const char* s);
-int  TextW(const fabgl::FontInfo* font, const char* s);
-void TextCentered(fabgl::Canvas& cv, const fabgl::FontInfo* font, int x, int w, int y, const char* s);
+// pen and brush are the caller's; the glyphs fill their background. wide:
+// double width, for titles.
+void Text(fabgl::Canvas& cv, const fabgl::FontInfo* font, int x, int y, const char* s, bool wide = false);
+int  TextW(const fabgl::FontInfo* font, const char* s, bool wide = false);
+void TextCentered(fabgl::Canvas& cv, const fabgl::FontInfo* font, int x, int w, int y, const char* s,
+                  bool wide = false);
 
 void DrawFrame(fabgl::Canvas& cv, const char* title, const char* hint);
 void DrawRowAt(fabgl::Canvas& cv, int x, int y, int w, int textOff, bool compact,
@@ -122,6 +127,11 @@ void DrawSmallIcon(fabgl::Canvas& cv, int icon, int x, int y,
                    fabgl::RGB888 fg, fabgl::RGB888 bg, bool grey = false);
 void DrawBigIcon(fabgl::Canvas& cv, int icon, int x, int y,
                  fabgl::RGB888 fg, fabgl::RGB888 bg, bool grey = false);
+
+// The CoCo3 emulator's file list icons, ICON_FOLDER, ICON_FLOPPY and
+// ICON_HDIMAGE: 16x12 cells, or 16x8 for a compact list row, with plain
+// rows left out.
+void DrawListIcon(fabgl::Canvas& cv, int icon, int x, int y, bool compact);
 
 // Small window over the current screen: up to two message lines, then the
 // options. Returns the chosen option, or -1 on Esc/F1. The caller redraws.
