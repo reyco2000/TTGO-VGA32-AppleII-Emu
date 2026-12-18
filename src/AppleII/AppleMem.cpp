@@ -41,10 +41,9 @@ Memory::~Memory()
 	Destroy();
 }
 
-// The 6502 core hits these blocks on nearly every emulated cycle, so they must
-// live in internal SRAM. PSRAM is on a 40MHz SPI bus and the 32K data cache
-// cannot hold a 76K working set, so a PSRAM-backed address space stalls the
-// interpreter on almost every access.
+// The 6502 core hits main and aux RAM on nearly every emulated cycle, so they
+// live in internal SRAM. PSRAM sits behind a 32K cache, too small for the 96K
+// of RAM a IIe spreads its work over, so PSRAM-backed RAM stalls the interpreter.
 //
 // Plain malloc() is not enough: the firmware is built with
 // CONFIG_SPIRAM_USE_MALLOC, so allocations above the always-internal threshold
@@ -56,8 +55,31 @@ Memory::~Memory()
 // blocks go.
 static const size_t FAST_RESERVE = 14 * 1024;
 
-static BYTE* AllocFast(const char* name, size_t size)
+// ROM and the language cards are another matter: the code that runs from them
+// is small and stays in the cache. Moved to PSRAM they cost no measurable speed
+// (//e at MAX: 361% in the boot ROM and 318% in Karateka, the same as in
+// internal RAM, 2026-12-18) and leave 49K of internal RAM free for WiFi.
+// A mask of the MEM_IN_PSRAM_* bits; a build can pick another with
+// -DMEM_PSRAM=<mask> to measure what each one costs.
+#define MEM_IN_PSRAM_ROM    1   // system ROM, $C100-$FFFF
+#define MEM_IN_PSRAM_LC     2   // language card, main memory
+#define MEM_IN_PSRAM_AUXLC  4   // language card, aux memory (IIe)
+#ifndef MEM_PSRAM
+#define MEM_PSRAM (MEM_IN_PSRAM_ROM | MEM_IN_PSRAM_LC | MEM_IN_PSRAM_AUXLC)
+#endif
+
+static BYTE* AllocSlow(const char* name, size_t size)
 {
+	BYTE* p = (BYTE*)heap_caps_malloc_prefer(size, 2, MALLOC_CAP_SPIRAM, MALLOC_CAP_DEFAULT);
+	plat::console::printf("[mem] %-4s %6u bytes @ %p (PSRAM)\n", name, (unsigned)size, p);
+	return p;
+}
+
+static BYTE* AllocFast(const char* name, size_t size, int psramBit = 0)
+{
+	if (MEM_PSRAM & psramBit)
+		return AllocSlow(name, size);
+
 	BYTE* p = NULL;
 	if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) >= size + FAST_RESERVE)
 		p = (BYTE*)heap_caps_malloc(size, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
@@ -84,14 +106,14 @@ void Memory::Create(int size, bool withIIe)
 	readPage  = (BYTE**)AllocFast("rdpg", 256 * sizeof(BYTE*));
 	writePage = (BYTE**)AllocFast("wrpg", 256 * sizeof(BYTE*));
 	ram = AllocFast("ram", RAMSIZE);  // 48K of ram in $000-$BFFF
-	rom = AllocFast("rom", romSize);  // 12K or 16K of system rom
-	lgc = AllocFast("lgc", LGCSIZE);
-	bk2 = AllocFast("bk2", BK2SIZE);
+	rom = AllocFast("rom", romSize, MEM_IN_PSRAM_ROM);  // 12K or 16K of system rom
+	lgc = AllocFast("lgc", LGCSIZE, MEM_IN_PSRAM_LC);
+	bk2 = AllocFast("bk2", BK2SIZE, MEM_IN_PSRAM_LC);
 	if (iie)
 	{
 		auxRam = AllocFast("aux", RAMSIZE);
-		auxLgc = AllocFast("alc", LGCSIZE);
-		auxBk2 = AllocFast("ab2", BK2SIZE);
+		auxLgc = AllocFast("alc", LGCSIZE, MEM_IN_PSRAM_AUXLC);
+		auxBk2 = AllocFast("ab2", BK2SIZE, MEM_IN_PSRAM_AUXLC);
 	}
 
 	plat::console::printf("[mem] internal free after alloc: %u bytes\n",
