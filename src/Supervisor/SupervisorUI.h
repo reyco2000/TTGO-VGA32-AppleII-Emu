@@ -49,10 +49,10 @@
 // at double width, 16 pixels a character.
 #define SUP_SCREEN_W 640
 #define SUP_SCREEN_H 200
-#define BOX_X      48
-#define BOX_Y      6
-#define BOX_W      544
-#define BOX_H      188
+#define BOX_X      0                       // the whole screen
+#define BOX_Y      0
+#define BOX_W      SUP_SCREEN_W
+#define BOX_H      SUP_SCREEN_H
 #define STRIPE_H   6
 #define TITLE_Y    (BOX_Y + 12)
 #define HEAD_Y     (BOX_Y + 30)            // first line under the title
@@ -60,7 +60,7 @@
 #define SUP_FONT   (&fabgl::FONT_8x8)      // every piece of text
 #define CHAR_W     8                       // SUP_FONT, normal width
 #define MENU_ROW_H 16                      // menus: tall enough for an icon
-#define LIST_ROW_H 9                       // long file lists: 8x8 font
+#define LIST_ROW_H 13                      // long file lists: a 12-line icon, a line apart
 #define LIST_X     (BOX_X + 8)
 #define LIST_W     (BOX_W - 28)
 #define POPUP_W    464
@@ -129,9 +129,9 @@ void DrawBigIcon(fabgl::Canvas& cv, int icon, int x, int y,
                  fabgl::RGB888 fg, fabgl::RGB888 bg, bool grey = false);
 
 // The CoCo3 emulator's file list icons, ICON_FOLDER, ICON_FLOPPY and
-// ICON_HDIMAGE: 16x12 cells, or 16x8 for a compact list row, with plain
-// rows left out.
-void DrawListIcon(fabgl::Canvas& cv, int icon, int x, int y, bool compact);
+// ICON_HDIMAGE: 16x12 cells, two pixels wide (32x12), or 1.5 pixels wide
+// (24x12) when narrow, as in the file list.
+void DrawListIcon(fabgl::Canvas& cv, int icon, int x, int y, bool narrow);
 
 // Small window over the current screen: up to two message lines, then the
 // options. Returns the chosen option, or -1 on Esc/F1. The caller redraws.
