@@ -59,12 +59,12 @@ Supervisor::Supervisor(Apple2Machine* m)
 //////////////////////////////////////////////////////////////////////////
 // Main menu: icon tiles
 
-#define TILE_W       160
-#define TILE_H       62
-#define TILE_X0      (BOX_X + 16)
+#define TILE_W       192
+#define TILE_H       66
+#define TILE_PITCH_X 204
+#define TILE_PITCH_Y 72
+#define TILE_X0      (BOX_X + (BOX_W - 2 * TILE_PITCH_X - TILE_W) / 2)
 #define TILE_Y0      HEAD_Y
-#define TILE_PITCH_X 176
-#define TILE_PITCH_Y 68
 #define TILE_COLS    3
 #define TILE_COUNT   6
 
@@ -86,11 +86,11 @@ static void DrawTile(fabgl::Canvas& cv, int idx, bool selected)
 	for (int i = 0; i < (selected ? 4 : 2); i++)
 		cv.drawRectangle(x + i, y + i / 2, x + TILE_W - 1 - i, y + TILE_H - 1 - i / 2);
 
-	DrawBigIcon(cv, tileIcons[idx], x + (TILE_W - 64) / 2, y + 8, fg, bg);
+	DrawBigIcon(cv, tileIcons[idx], x + (TILE_W - 64) / 2, y + 10, fg, bg);
 
 	cv.setBrushColor(bg);
 	cv.setPenColor(fg);
-	TextCentered(cv, SUP_FONT, x, TILE_W, y + 44, tileLabels[idx], true);
+	TextCentered(cv, SUP_FONT, x, TILE_W, y + 47, tileLabels[idx], true);
 }
 
 // frame and every tile: the main menu's first paint, and what a popup that
@@ -340,7 +340,7 @@ void Supervisor::AboutScreen()
 	MemoryValue(info[3], MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
 	strcpy(info[4].label, "PSRAM free");
 	MemoryValue(info[4], MALLOC_CAP_SPIRAM);
-	for (int i = 0; i < 5; i++, y += LIST_ROW_H + 3)
+	for (int i = 0; i < 5; i++, y += LIST_ROW_H)
 	{
 		DrawRowAt(cv, LIST_X, y, LIST_W, 24, true, info[i], false, T_BG);
 		Trace("about: %s %s\n", info[i].label, info[i].value);
@@ -364,10 +364,10 @@ void Supervisor::AboutScreen()
 
 #define DRIVE_COUNT     3                // D1, D2 and the hard disk in slot 7
 #define DRIVE_HD        2
-#define DRIVE_BTN_W     168
+#define DRIVE_BTN_W     200
 #define DRIVE_BTN_H     36
-#define DRIVE_BTN_PITCH 176
-#define DRIVE_NAME_COLS 18               // (DRIVE_BTN_W - 20) / CHAR_W
+#define DRIVE_BTN_PITCH 208
+#define DRIVE_NAME_COLS 22               // (DRIVE_BTN_W - 20) / CHAR_W
 #define DISK_LIST_Y     (HEAD_Y + DRIVE_BTN_H + 4)
 #define DISK_LIST_ROWS  ((HINT_Y - 4 - DISK_LIST_Y) / LIST_ROW_H)
 
@@ -479,7 +479,7 @@ const char* Supervisor::DriveImage(int btn, char* buf, int buflen)
 void Supervisor::DrawDriveButton(int btn, bool focused)
 {
 	fabgl::Canvas& cv = Canvas;
-	int x = BOX_X + 12 + btn * DRIVE_BTN_PITCH, y = HEAD_Y;
+	int x = BOX_X + (BOX_W - 2 * DRIVE_BTN_PITCH - DRIVE_BTN_W) / 2 + btn * DRIVE_BTN_PITCH, y = HEAD_Y;
 	char path[SUP_PATH_LEN];
 	bool mounted = DriveImage(btn, path, sizeof(path))[0] != '\0';
 	fabgl::RGB888 bg = focused ? T_ACCENT : T_TEXT;
@@ -517,7 +517,7 @@ void Supervisor::DrawListRow(int index, int top, bool hl)
 	row.dim = false;
 	ListLabel(index, row.label, sizeof(row.label));
 	int y = DISK_LIST_Y + (index - top) * LIST_ROW_H;
-	DrawRowAt(Canvas, LIST_X, y, LIST_W, 44, true, row, hl, T_BG);   // after the 32-pixel icon
+	DrawRowAt(Canvas, LIST_X, y, LIST_W, 36, true, row, hl, T_BG);   // after the 24-pixel icon
 	// as in the CoCo3 emulator: folders (and ".." above them) a folder, a
 	// hard disk image a drive, every other image a floppy
 	int e = AtRoot() ? index : index - 1;

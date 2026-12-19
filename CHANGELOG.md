@@ -2,6 +2,11 @@
 
 What changed in each version of the TTGO-VGA32 APPLE II+ IIe Emulator, newest first. The firmware files are on the [Releases](https://github.com/reyco2000/TTGO-VGA32-AppleII-Emu/releases) page.
 
+## Unreleased
+
+- **Full-screen F1 menu.** The menu now fills the whole screen. The main menu tiles and the **D1**, **D2** and **HD** buttons are wider, so a mounted image's name shows up to 22 characters per line.
+- **Clearer file list icons.** In **Disks** the icons keep their proportions instead of being stretched wide, and each row shows its icon whole, with a line between rows. The folder is plain yellow with a black outline, and the floppy is drawn in black and white.
+
 ## [0.14.0](https://github.com/reyco2000/TTGO-VGA32-AppleII-Emu/releases/tag/v0.14.0) - 2026-12-18
 
 - **WiFi and an HTTP API.** The **Network** tile of the F1 menu turns WiFi on, scans for networks and joins one; the password is typed in the menu. The board then serves an HTTP/JSON API (registers, memory, keys, disks, reset, machine switch, screenshot) with the same routes as the CoCo3 emulator, so its MCP bridge drives the Apple too. See [docs/DEBUG_API.md](docs/DEBUG_API.md).

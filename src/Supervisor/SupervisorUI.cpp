@@ -354,49 +354,46 @@ static void IDisc(fabgl::Canvas& cv, fabgl::RGB888 c, int cx, int cy, int h)
 
 // The CoCo3 emulator's list icons (its tools/icons/small/*.png), one
 // character a cell: k black, w white, d light grey, g grey, y yellow,
-// o orange, r red, b blue, e green; '.' is left as it is. A compact row has
-// room for 8 of the 12 rows: compact[] says which.
+// o orange, r red, b blue, e green; '.' is left as it is.
 struct CellIcon
 {
 	char rows[12][17];
-	uint8_t compact[8];
 };
 
 static const CellIcon cellIcons[3] =
 {
-	{   // folder
+	{   // folder: black outline, yellow inside
 		{
 			"................",
 			".kkkkkk.........",
 			".kyyyyk.........",
 			".kkkkkkkkkkkkkk.",
-			".kwwwwwwwwwwwwk.",
 			".kyyyyyyyyyyyyk.",
 			".kyyyyyyyyyyyyk.",
 			".kyyyyyyyyyyyyk.",
 			".kyyyyyyyyyyyyk.",
-			".kooooooooooook.",
+			".kyyyyyyyyyyyyk.",
+			".kyyyyyyyyyyyyk.",
 			".kkkkkkkkkkkkkk.",
 			"................",
 		},
-		{ 1, 2, 3, 4, 5, 6, 9, 10 },
 	},
-	{   // floppy: label, hub, head slot
+	{   // floppy, in black and white: jacket, label, hub ring, write-protect
+		// notch on the right, head slot
 		{
 			".kkkkkkkkkkkkkk.",
-			".kddrrrrrrrrddk.",
-			".kdgwwwwwwwwgk..",
-			".kdgwbbbbbwwgk..",
-			".kdgggggggggggk.",
-			".kdgggwdddggggk.",
-			".kdgkgdkkdggggk.",
-			".kdgggddddggggk.",
-			".kdgggggggggggk.",
-			".kdggggkkgggggk.",
-			".kdggggoygggggk.",
+			".kkwwwwwwwwwwkk.",
+			".kkwwwwwwwwwwkk.",
+			".kkkkkkkkkkkkkk.",
+			".kkkkkwwwwkkkkk.",
+			".kkkkwkkkkwkkk..",
+			".kkkkwkkkkwkkk..",
+			".kkkkkwwwwkkkkk.",
+			".kkkkkkkkkkkkkk.",
+			".kkkkkkwwkkkkkk.",
+			".kkkkkkwwkkkkkk.",
 			".kkkkkkkkkkkkkk.",
 		},
-		{ 0, 1, 2, 3, 5, 6, 9, 11 },
 	},
 	{   // hard disk: drive with its platters showing, a green light
 		{
@@ -413,11 +410,10 @@ static const CellIcon cellIcons[3] =
 			"kggggggggggggggk",
 			"................",
 		},
-		{ 2, 3, 4, 5, 6, 7, 8, 10 },
 	},
 };
 
-void DrawListIcon(fabgl::Canvas& cv, int icon, int x, int y, bool compact)
+void DrawListIcon(fabgl::Canvas& cv, int icon, int x, int y, bool narrow)
 {
 	// in flash data, not the literal pool (see RunList)
 	static const char inks[] = "kwdgyorbe";
@@ -425,10 +421,9 @@ void DrawListIcon(fabgl::Canvas& cv, int icon, int x, int y, bool compact)
 		{ T_INK, T_TEXT, T_DIM, T_GREY, T_YELLOW, T_ORANGE, T_RED, T_BLUE, T_GREEN };
 	int which = icon == ICON_FLOPPY ? 1 : icon == ICON_HDIMAGE ? 2 : 0;
 	const CellIcon& ic = cellIcons[which];
-	int n = compact ? 8 : 12;
-	for (int i = 0; i < n; i++)
+	for (int i = 0; i < 12; i++)
 	{
-		const char* r = ic.rows[compact ? ic.compact[i] : i];
+		const char* r = ic.rows[i];
 		for (int c = 0; c < 16; )
 		{
 			char ch = r[c];
@@ -437,7 +432,12 @@ void DrawListIcon(fabgl::Canvas& cv, int icon, int x, int y, bool compact)
 				end++;
 			const char* k = ch != '.' ? strchr(inks, ch) : nullptr;
 			if (k)
-				IBox(cv, ink[k - inks], x, y, c, i, end - 1, i);
+			{
+				if (narrow)     // cells 1.5 pixels wide (24 pixels), for the file list
+					FillBox(cv, ink[k - inks], x + c * 3 / 2, y + i, x + end * 3 / 2 - 1, y + i);
+				else
+					IBox(cv, ink[k - inks], x, y, c, i, end - 1, i);
+			}
 			c = end;
 		}
 	}
