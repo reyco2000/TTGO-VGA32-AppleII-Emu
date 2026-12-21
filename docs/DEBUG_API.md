@@ -2,8 +2,6 @@
 
 With WiFi on, the board can serve a small HTTP/JSON API on port 80. You can read and write the 6502's registers and memory, pause and reset the machine, type keys, mount disks, switch between the ][+ and the //e, and take a screenshot.
 
-The routes and JSON field names are the ones the [CoCo3 emulator](https://github.com/reyco2000/TTGO-VGA32-COCO) uses, so its MCP bridge can drive the Apple too. The code is in `src/Net/DebugServer.cpp`.
-
 There is no password and no encryption. Turn it on only on a network you trust.
 
 ## Turning it on
