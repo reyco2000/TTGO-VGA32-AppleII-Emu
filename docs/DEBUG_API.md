@@ -187,11 +187,3 @@ Keys can be in upper or lower case, and other lines are kept when the menu saves
 ## Memory and speed
 
 With WiFi connected and the API running, a //e leaves about 15 KB of internal RAM free. The emulator still runs at 61 FPS and 100% speed at 1X with the API polled twice a second (measured 2026-12-18). WiFi and the server run on core 1, next to the VGA interrupt; the emulator keeps core 0 to itself.
-
-## Differences from the CoCo3 emulator
-
-- 6502 registers (`a x y s pc p`) in place of the 6809's.
-- Memory spaces are `cpu`, `main` and `aux`, not `phys`.
-- `machine_type` is 0 or 1, and changing it restarts the board.
-- `/api/key` also takes `ascii=`, and `toggle=1` only opens the menu.
-- There is no `/api/bus`, `/api/becker` or `/api/video` (there is no DriveWire, and the video is different).
